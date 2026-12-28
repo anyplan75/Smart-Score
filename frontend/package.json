@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "assets": "node scripts/copy-alphatab.mjs",
+    "predev": "npm run assets",
     "dev": "next dev -H 127.0.0.1 -p 3710",
+    "prebuild": "npm run assets",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3710",
     "lint": "eslint",

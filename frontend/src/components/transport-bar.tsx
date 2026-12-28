@@ -1,13 +1,15 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import { useRef } from "react";
-import type { MixerEngine } from "@/audio/engine";
+import type { BandEngine } from "@/audio/engine";
+import type { BeatGrid } from "@/timing/beat-grid";
 import type { Project } from "@/서버연결/types";
 import { formatTime, indexAt } from "./format";
 import { useFrame } from "./use-frame";
 
 interface Props {
   project: Project;
-  engine: MixerEngine;
+  grid: BeatGrid;
+  engine: BandEngine;
   playing: boolean;
   onPlay: () => void;
   exporting: boolean;
@@ -17,9 +19,10 @@ interface Props {
 const MODES = { major: "장조", minor: "단조" };
 
 export function TransportBar(props: Props) {
-  const { project, engine, playing, onPlay, exporting, onExport } = props;
+  const { project, grid, engine, playing, onPlay, exporting, onExport } = props;
   const time = useRef<HTMLSpanElement>(null);
   const bpm = useRef<HTMLSpanElement>(null);
+  const meter = useRef<HTMLSpanElement>(null);
   const chord = useRef<HTMLSpanElement>(null);
   const nextChord = useRef<HTMLSpanElement>(null);
   const { analysis, tempo_map: tempoMap, chords } = project;
@@ -30,6 +33,8 @@ export function TransportBar(props: Props) {
     const chordIndex = indexAt(chords, (item) => item.start_sec, position);
     setText(time.current, formatTime(position));
     setText(bpm.current, tempo ? tempo.bpm.toFixed(1) : "-");
+    const { numerator, denominator } = grid.meterAt(position);
+    setText(meter.current, `${numerator}/${denominator}`);
     setText(chord.current, chords[chordIndex]?.symbol ?? "-");
     setText(nextChord.current, chords[chordIndex + 1]?.symbol ?? "-");
   });
@@ -64,9 +69,7 @@ export function TransportBar(props: Props) {
           <span ref={bpm}>-</span>
         </Readout>
         <Readout label="박자" width="w-20">
-          {analysis
-            ? `${analysis.time_signature.numerator}/${analysis.time_signature.denominator}`
-            : "-"}
+          <span ref={meter}>-</span>
         </Readout>
         <Readout label="조성" width="w-28">
           {analysis ? `${analysis.key.tonic} ${MODES[analysis.key.mode]}` : "-"}

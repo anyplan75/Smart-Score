@@ -1,6 +1,6 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import { type PointerEvent, useEffect, useRef } from "react";
-import type { MixerEngine } from "@/audio/engine";
+import type { BandEngine } from "@/audio/engine";
 import type { Stem, StemId } from "@/서버연결/types";
 import { formatTime } from "./format";
 import { TRACK_COLORS } from "./tracks";
@@ -12,7 +12,7 @@ const HEIGHT_CURVE = 0.7;
 
 interface Props {
   stems: Stem[];
-  engine: MixerEngine;
+  engine: BandEngine;
   gains: Record<StemId, number>;
 }
 

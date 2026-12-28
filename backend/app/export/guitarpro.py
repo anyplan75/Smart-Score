@@ -8,10 +8,17 @@ from pathlib import Path
 import guitarpro
 from guitarpro import models as gp
 
-from ..schema import STEM_NAMES, MusicalKey, Performance, PerformedNote, StemId
+from ..schema import (
+    STEM_NAMES,
+    MusicalKey,
+    Performance,
+    PerformedNote,
+    SongFormMarker,
+    StemId,
+)
 from ..timeline import Timeline
 from ..transcription.fretboard import BASS, GUITAR
-from .layout import Bar, Span, Symbol, write_bars
+from .layout import Bar, Span, Symbol, section_bar, write_bars
 from .spelling import key_fifths, unplayable_text
 
 SUPPORTED: tuple[StemId, ...] = ("guitar", "bass", "drums")
@@ -36,10 +43,13 @@ def write_guitar_pro(
     timeline: Timeline,
     span: Span,
     key: MusicalKey | None,
+    sections: list[SongFormMarker],
 ) -> None:
     song = gp.Song(title=title[:_LONGEST_TITLE], tracks=[], measureHeaders=[])
     song.key = _key_signature(key)
     _add_headers(song, timeline, span)
+    for marker in sections:
+        song.measureHeaders[section_bar(marker, timeline, span)].marker = gp.Marker(marker.label)
     for number, performance in enumerate(performances, start=1):
         song.tracks.append(_track(song, number, performance, timeline, span))
     _mark_tempo(song, timeline, span)

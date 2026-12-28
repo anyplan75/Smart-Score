@@ -1,7 +1,11 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import type { StemId } from "../서버연결/types.ts";
 
+/** 원곡에서 분리한 소리와, 찾은 음표를 연주한 소리 */
+export type Source = "original" | "midi";
+
 export interface TrackMix {
+  source: Source;
   /** 페이더 위치(0~1) */
   fader: number;
   muted: boolean;

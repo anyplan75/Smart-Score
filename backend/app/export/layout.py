@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Literal
 
-from ..schema import Chord, Performance, PerformedNote
+from ..schema import Chord, Performance, PerformedNote, SongFormMarker
 from ..timeline import Timeline
 
 _QUARTER = Fraction(1)
@@ -101,6 +101,13 @@ def chord_place(chord: Chord, timeline: Timeline, span: Span) -> tuple[int, Frac
     if offset >= timeline.bar_length(bar):
         return bar + 1 - span.first, Fraction(0)
     return bar - span.first, offset
+
+
+def section_bar(marker: SongFormMarker, timeline: Timeline, span: Span) -> int:
+    """구간이 시작하는 악보의 마디 순서"""
+    # 박에 맞춘 구간의 시작이 반올림 때문에 앞 마디로 가지 않게 조금 뒤를 봅니다.
+    bar = timeline.bar_at(timeline.quarter_at(marker.time_sec) + 0.1) - span.first
+    return min(max(bar, 0), span.count - 1)
 
 
 def split_staves(performance: Performance) -> list[Staff]:

@@ -1,0 +1,34 @@
+// Copyright (c) 2026 anyplan75. All rights reserved.
+
+/**
+ * 재생 시계. 바깥 시계의 시각과 곡 위치를 이어 줍니다.
+ *
+ * 소리, 클릭, 악보, 화면이 모두 이 시계 하나만 봅니다. 지금은 오디오 장치의 시계를 쓰지만,
+ * 다른 기기의 시각에 맞출 때도 start()에 넘기는 값만 바꾸면 됩니다.
+ */
+export class PlaybackClock {
+  private outside = 0;
+  private song = 0;
+  private active = false;
+
+  get running(): boolean {
+    return this.active;
+  }
+
+  /** 바깥 시계가 outsideTime일 때 곡의 songTime이 울리도록 맞춥니다. */
+  start(outsideTime: number, songTime: number): void {
+    this.outside = outsideTime;
+    this.song = songTime;
+    this.active = true;
+  }
+
+  stop(songTime: number): void {
+    this.song = songTime;
+    this.active = false;
+  }
+
+  songAt(outsideTime: number): number {
+    if (!this.active) return this.song;
+    return this.song + Math.max(0, outsideTime - this.outside);
+  }
+}

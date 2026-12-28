@@ -32,10 +32,27 @@ from music21 import (
 
 from ..drum_map import DRUM_NAMES
 from ..harmony import CHORD_KINDS, NO_CHORD, split_chord
-from ..schema import STEM_NAMES, Chord, MusicalKey, Performance, PerformedNote, StemId
+from ..schema import (
+    STEM_NAMES,
+    Chord,
+    MusicalKey,
+    Performance,
+    PerformedNote,
+    SongFormMarker,
+    StemId,
+)
 from ..timeline import Timeline
 from ..transcription.fretboard import BASS, GUITAR, Fretboard
-from .layout import Bar, Span, Staff, Symbol, chord_place, split_staves, write_staff
+from .layout import (
+    Bar,
+    Span,
+    Staff,
+    Symbol,
+    chord_place,
+    section_bar,
+    split_staves,
+    write_staff,
+)
 from .midi import PROGRAMS
 from .spelling import key_fifths, note_name, unplayable_text
 
@@ -72,6 +89,7 @@ def write_musicxml(
     span: Span,
     signature_key: MusicalKey | None,
     chords: list[Chord],
+    sections: list[SongFormMarker],
 ) -> None:
     writer = _ScoreWriter(timeline, span, signature_key)
     score = stream.Score()
@@ -81,6 +99,7 @@ def write_musicxml(
         staves = writer.staves(performance)
         if top:
             writer.add_chords(staves[0], chords)
+            writer.add_sections(staves[0], sections)
             writer.add_tempo(staves[0])
             top = False
         for staff in staves:
@@ -210,6 +229,12 @@ class _ScoreWriter:
                 taken[index, offset] = _harmony(item.symbol)
         for (index, offset), symbol in taken.items():
             measures[index].insert(offset, symbol)
+
+    def add_sections(self, staff: stream.Part, sections: list[SongFormMarker]) -> None:
+        measures = list(staff.getElementsByClass(stream.Measure))
+        for marker in sections:
+            mark = expressions.RehearsalMark(marker.label)
+            measures[section_bar(marker, self._timeline, self._span)].insert(0, mark)
 
     def add_tempo(self, staff: stream.Part) -> None:
         quarters = float(self._timeline.bar_start(4))

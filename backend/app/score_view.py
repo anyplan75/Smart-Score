@@ -14,6 +14,7 @@ from .export.layout import (
     Symbol,
     bar_span,
     chord_place,
+    section_bar,
     split_staves,
     write_staff,
 )
@@ -193,14 +194,10 @@ def build_score(project: Project, stems: list[StemId], setups: dict[StemId, Setu
                     symbol=chord.symbol,
                 )
             )
-    sections = []
-    for marker in project.song_form:
-        quarter = timeline.quarter_at(marker.time_sec)
-        # 박에 맞춘 구간의 시작이 반올림 때문에 앞 마디로 가지 않게 조금 뒤를 봅니다.
-        bar = timeline.bar_at(quarter + 0.1) - span.first
-        sections.append(
-            ViewSection(id=marker.id, bar=min(max(bar, 0), span.count - 1), label=marker.label)
-        )
+    sections = [
+        ViewSection(id=marker.id, bar=section_bar(marker, timeline, span), label=marker.label)
+        for marker in project.song_form
+    ]
     return ScoreView(bars=bars, chords=chords, sections=sections, parts=parts)
 
 

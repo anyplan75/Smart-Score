@@ -83,7 +83,13 @@ class _Exporter:
             f"{_SCORE_DIR}/score.gp5",
             "기타, 베이스, 드럼 음이 없음" if not tabs else None,
             lambda path: write_guitar_pro(
-                path, self._project.title, tabs, self._timeline, self._span, self._key
+                path,
+                self._project.title,
+                tabs,
+                self._timeline,
+                self._span,
+                self._key,
+                self._project.song_form,
             ),
         )
         full_xml = ScoreFile(id="musicxml", name="MusicXML", format="musicxml")
@@ -129,6 +135,7 @@ class _Exporter:
             self._span,
             self._key,
             [] if only_drums else self._project.chords,
+            self._project.song_form,
         )
 
     def _printed(self, full_xml: ScoreFile) -> list[ScoreFile]:
