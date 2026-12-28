@@ -127,7 +127,7 @@ def _explain(error: Exception) -> str:
         return "메모리가 부족합니다. 다른 앱을 닫고 다시 올려 주세요."
     if isinstance(error, OSError):
         return "파일을 읽거나 쓰지 못했습니다. 저장 공간과 인터넷 연결을 확인해 주세요."
-    return f"음원을 처리하지 못했습니다. ({type(error).__name__})"
+    return "음원을 처리하지 못했습니다. 곡을 다시 올려 주세요."
 
 
 if __name__ == "__main__":

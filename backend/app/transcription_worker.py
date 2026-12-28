@@ -72,7 +72,7 @@ def _explain(error: Exception) -> str:
         return "분리한 음원 파일이 없습니다. 곡을 다시 올려 주세요."
     if isinstance(error, OSError):
         return "파일을 읽거나 쓰지 못했습니다. 저장 공간을 확인해 주세요."
-    return f"미디와 악보를 만들지 못했습니다. ({type(error).__name__})"
+    return "미디와 악보를 만들지 못했습니다. 다시 만들어 주세요."
 
 
 if __name__ == "__main__":

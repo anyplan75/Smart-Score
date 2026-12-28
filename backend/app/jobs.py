@@ -187,9 +187,9 @@ class JobQueue:
             reason = str(error)
         except WorkerCrashed as error:
             reason = f"작업이 비정상 종료되었습니다. ({error})"
-        except Exception as error:
+        except Exception:
             logger.exception("작업 중 오류가 났습니다: %s", project.title)
-            reason = f"작업 중 오류가 났습니다. ({type(error).__name__})"
+            reason = "작업 중 오류가 났습니다."
         else:
             return None
         logger.error("작업에 실패했습니다: %s — %s", project.title, reason)

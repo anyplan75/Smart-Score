@@ -22,7 +22,8 @@ _COLORS = {"guitar": gp.Color(255, 0, 0), "bass": gp.Color(0, 120, 255)}
 # PyGuitarPro의 벤딩 값 1은 4분의 1음입니다. 반음은 2입니다.
 _BEND_PER_SEMITONE = 2
 _DRUM_LINES = 6
-# 파일 형식에 문자표 표시가 없습니다. MuseScore는 UTF-8로 읽습니다.
+# 파일 형식에 문자표 표시가 없습니다. MuseScore는 트랙 이름을 UTF-8로 읽습니다.
+# 곡 제목은 어떤 문자표로 적어도 MuseScore에서 한글이 깨집니다.
 TEXT_ENCODING = "utf-8"
 # 제목 칸은 255바이트이고 한글은 한 글자가 3바이트입니다.
 _LONGEST_TITLE = 80
