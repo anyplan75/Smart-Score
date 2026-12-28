@@ -71,6 +71,7 @@ class CueLink:
         self._relaying: bool | None = None
         self._task: asyncio.Task[None] | None = None
         self._transport: Transport | None = None
+        self._choosing = asyncio.Lock()
         self._socket: ClientConnection | None = None
         self._map: SongMap | None = None
         self._map_sent = False
@@ -112,10 +113,12 @@ class CueLink:
 
     async def configure(self, choice: HubChoice) -> None:
         options = HubOptions.model_validate({**dict(self._options), **dict(choice)})
-        await asyncio.to_thread(self._store.save, options)
-        await self.stop()
-        self._options = options
-        self.start()
+        # 단추를 잇달아 눌러도 연결이 겹치지 않게 하나씩 바꿉니다.
+        async with self._choosing:
+            await asyncio.to_thread(self._store.save, options)
+            await self.stop()
+            self._options = options
+            self.start()
         self.on_status()
 
     # 스코어에서 일어난 일

@@ -37,9 +37,20 @@ export interface SongCard {
   version: string;
 }
 
+/** 스마트 큐 허브와의 연결 */
+export interface CueHub {
+  enabled: boolean;
+  address: string;
+  state: "off" | "connecting" | "connected" | "lost";
+  /** 허브가 박자를 다른 제품에 넘겨주는지. 아직 모르면 null입니다. */
+  relaying: boolean | null;
+}
+
 export interface SessionInfo {
   type: "session";
   open: boolean;
+  /** 리더 PC에만 옵니다. */
+  cue?: CueHub;
   setlist: string[];
   songs: Record<string, SongCard>;
 }

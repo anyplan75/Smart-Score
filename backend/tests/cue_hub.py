@@ -31,6 +31,7 @@ class CueHub:
         self.heard: list[dict] = []
         self.parts: dict[str, str] = {}
         self._kept: dict[str, dict] = {}
+        self._keeper: ServerConnection | None = None
         self._clients: dict[ServerConnection, str] = {}
         self._server: Server | None = None
         self._lock = threading.Lock()
@@ -54,7 +55,6 @@ class CueHub:
             clients = list(self._clients)
         for client in clients:
             client.close_socket()
-        self._kept.clear()
 
     def of(self, kind: str) -> list[dict]:
         return [message for message in list(self.heard) if message["type"] == kind]
@@ -78,6 +78,8 @@ class CueHub:
         finally:
             with self._lock:
                 self._clients.pop(socket, None)
+            if socket is self._keeper:
+                self._kept.clear()
 
     def _receive(self, socket: ServerConnection, message: dict) -> None:
         assert isinstance(message["msgId"], str) and message["msgId"]
@@ -96,7 +98,7 @@ class CueHub:
         elif kind == "TIME_SYNC_REQ":
             self._answer_time(socket, message["clientId"], message["clientTimeMs"])
         elif kind in SONG_MESSAGES and self.relays:
-            self._kept[kind] = message
+            self._keeper, self._kept[kind] = socket, message
             self.broadcast(message)
         elif kind not in ("HEARTBEAT", "ACK"):
             self._send(socket, type="ERROR", code="UNSUPPORTED", message=f"모르는 종류: {kind}")

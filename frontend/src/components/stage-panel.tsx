@@ -5,6 +5,7 @@ import { HOST, type OpenSession, type StageSnapshot } from "@/stage/messages";
 import { memberName } from "@/stage/names";
 import { closeStage, openStage, saveSetlist, ServerError } from "@/서버연결/api";
 import { Button } from "./controls";
+import { CueTab } from "./cue-tab";
 import { PedalSettings } from "./pedal-settings";
 import { QrCode } from "./qr-code";
 
@@ -12,6 +13,7 @@ const TABS = [
   ["session", "세션"],
   ["setlist", "셋리스트"],
   ["pedal", "페달"],
+  ["cue", "허브"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -31,7 +33,7 @@ export function StagePanel(props: Props) {
   return (
     <section
       aria-label="합주"
-      className="absolute inset-y-0 left-0 z-20 flex w-96 flex-col border-r border-line bg-panel"
+      className="absolute inset-y-0 left-0 z-20 flex w-[26rem] flex-col border-r border-line bg-panel"
     >
       <div role="group" aria-label="합주 화면" className="flex gap-2 border-b border-line p-3">
         {TABS.map(([id, name]) => (
@@ -47,6 +49,7 @@ export function StagePanel(props: Props) {
         {tab === "session" && <SessionTab {...props} />}
         {tab === "setlist" && <SetlistTab {...props} />}
         {tab === "pedal" && <PedalSettings />}
+        {tab === "cue" && <CueTab {...props} />}
       </div>
     </section>
   );
