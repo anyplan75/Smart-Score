@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
@@ -11,7 +13,9 @@ from pathlib import Path
 
 import librosa
 import numpy as np
+import soundfile
 
+from ..runtime import COMPAT_PITCH_OVERLAP_SEC, COMPAT_PITCH_SEC
 from .audio import HOP, RATE, StemAudio
 
 # 낮은 음의 배음이 따로 울리는 음처럼 잡히는 간격(반음)
@@ -46,7 +50,16 @@ def _model():
 
 
 def detect_notes(path: Path, lowest: int, highest: int) -> list[RawNote]:
-    """Basic Pitch로 음을 찾습니다. 배음을 잘못 잡은 음도 섞여 있습니다."""
+    """Basic Pitch로 음을 찾습니다. 배음을 잘못 잡은 음도 섞여 있습니다.
+
+    일반 호환 모드에서는 소리를 짧은 구간으로 나눠 한 번에 읽는 양을 줄입니다.
+    """
+    if os.environ.get("SCOREFORGE_MODE") == "compat":
+        return _detect_in_parts(path, lowest, highest)
+    return _predict(path, lowest, highest)
+
+
+def _predict(path: Path, lowest: int, highest: int, offset: float = 0.0) -> list[RawNote]:
     model = _model()
     from basic_pitch.inference import predict
 
@@ -58,10 +71,39 @@ def detect_notes(path: Path, lowest: int, highest: int) -> list[RawNote]:
         maximum_frequency=float(librosa.midi_to_hz(highest + 0.5)),
     )
     notes = [
-        RawNote(float(start), float(end), int(pitch), float(strength))
+        RawNote(float(start) + offset, float(end) + offset, int(pitch), float(strength))
         for start, end, pitch, strength, _ in events
         if lowest <= pitch <= highest
     ]
+    return sorted(notes, key=lambda note: (note.start, note.pitch))
+
+
+def _detect_in_parts(path: Path, lowest: int, highest: int) -> list[RawNote]:
+    """구간마다 찾고, 겹친 앞부분은 앞 구간의 결과를 씁니다."""
+    samples, rate = soundfile.read(str(path), dtype="float32", always_2d=True)
+    window = int(COMPAT_PITCH_SEC * rate)
+    overlap = int(COMPAT_PITCH_OVERLAP_SEC * rate)
+    if len(samples) <= window:
+        return _predict(path, lowest, highest)
+
+    notes: list[RawNote] = []
+    start = 0
+    with tempfile.TemporaryDirectory(prefix="scoreforge-pitch-") as folder:
+        while start < len(samples):
+            end = min(len(samples), start + window)
+            piece = Path(folder) / f"{start}.wav"
+            soundfile.write(str(piece), samples[start:end], rate)
+            found = _predict(piece, lowest, highest, start / rate)
+            last = end >= len(samples)
+            # 겹친 부분은 앞 구간이 이미 봤으므로, 이번 구간에서 새로 시작하는 음만 남깁니다.
+            keep_from = 0.0 if start == 0 else (start + overlap) / rate
+            keep_until = len(samples) / rate if last else (end - overlap) / rate
+            for note in found:
+                if keep_from <= note.start < keep_until or (last and note.start >= keep_from):
+                    notes.append(note)
+            if last:
+                break
+            start = end - overlap
     return sorted(notes, key=lambda note: (note.start, note.pitch))
 
 

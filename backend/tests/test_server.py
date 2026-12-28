@@ -47,7 +47,7 @@ def running(
     def transcribe(folder: Path, task: str) -> list[str]:
         return [sys.executable, str(FAKE_TRANSCRIBER), str(folder), scores, task]
 
-    app = create_app(settings, command, transcribe)
+    app = create_app(settings, command, transcribe, prepare_models=False)
     with TestClient(app, base_url="http://127.0.0.1:8710") as client:
         yield client
 

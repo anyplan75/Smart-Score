@@ -5,8 +5,16 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { SongCache } from "@/session/song-cache";
 import { neighbor } from "@/stage/names";
 import { StageHost } from "@/stage/host";
-import { ServerError, uploadSong, watchSongs } from "@/서버연결/api";
+import {
+  fetchRuntime,
+  retryModels,
+  type RuntimeStatus,
+  ServerError,
+  uploadSong,
+  watchSongs,
+} from "@/서버연결/api";
 import type { SongSummary } from "@/서버연결/types";
+import { AppSettings } from "./app-settings";
 import { Notice } from "./notice";
 import { ProgressBar } from "./progress-bar";
 import { SongList } from "./song-list";
@@ -24,6 +32,8 @@ export function Studio() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [runtime, setRuntime] = useState<RuntimeStatus | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [host] = useState(() => new StageHost(setSelectedId));
   const [cache] = useState(() => new SongCache());
   const staged = useSyncExternalStore(host.subscribe, host.snapshot, host.snapshot);
@@ -32,6 +42,22 @@ export function Studio() {
     () => watchSongs((song) => setSongs((known) => new Map(known).set(song.id, song)), setConnected),
     [],
   );
+  useEffect(() => {
+    let closed = false;
+    const load = () => {
+      fetchRuntime()
+        .then((next) => {
+          if (!closed) setRuntime(next);
+        })
+        .catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, 800);
+    return () => {
+      closed = true;
+      clearInterval(timer);
+    };
+  }, []);
 
   const ordered = [...songs.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const selected = (selectedId && songs.get(selectedId)) || ordered[0];
@@ -72,8 +98,42 @@ export function Studio() {
     }
   };
 
+  const deviceLabel = runtime
+    ? `${runtime.device.toUpperCase()} · ${runtime.mode_name}`
+    : "장치 확인 중";
+  const models = runtime?.models;
+
   return (
-    <div className="flex h-dvh min-h-[640px]">
+    <div className="relative flex h-dvh min-h-[640px] flex-col">
+      <div className="flex shrink-0 items-center gap-3 border-b border-line bg-panel px-4 py-2">
+        <p className="text-lg font-bold" data-testid="runtime-mode">
+          {deviceLabel}
+        </p>
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          className="ml-auto h-12 rounded-xl bg-raised px-4 text-lg font-bold"
+        >
+          설정
+        </button>
+      </div>
+      {models && models.state !== "ready" && (
+        <div className="border-b border-line bg-panel px-4 py-2">
+          <p className="text-lg">
+            {models.message} {models.progress}%
+          </p>
+          {models.state === "failed" && (
+            <button
+              type="button"
+              onClick={() => void retryModels()}
+              className="mt-2 h-12 rounded-xl bg-raised px-4 text-lg font-bold"
+            >
+              다시 받기
+            </button>
+          )}
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1">
       {(listOpen || !ready) && (
         <SongList
           songs={ordered}
@@ -101,6 +161,15 @@ export function Studio() {
         )}
         {selected && !ready && <SongProgress song={selected} />}
       </main>
+      </div>
+      {settingsOpen && (
+        <AppSettings
+          runtime={runtime}
+          onRuntime={setRuntime}
+          onClose={() => setSettingsOpen(false)}
+          onFail={setError}
+        />
+      )}
     </div>
   );
 }

@@ -48,7 +48,7 @@ def configure_logging() -> None:
     logging.getLogger("scoreforge").setLevel(logging.INFO)
 
 
-def process(source: Path, device: str, reporter: Reporter) -> None:
+def process(source: Path, device: str, reporter: Reporter, mode: str = "precision") -> None:
     reporter.progress("separating", 1, "분리 모델 준비 중")
     # 무거운 라이브러리는 첫 진행률을 보낸 뒤에 불러옵니다.
     from .separation import separate
@@ -70,7 +70,7 @@ def process(source: Path, device: str, reporter: Reporter) -> None:
 
     started = time.perf_counter()
     song_folder = source.parent.parent
-    outcome = separate(source, song_folder / "stems", device, on_separation, on_device)
+    outcome = separate(source, song_folder / "stems", device, on_separation, on_device, mode)
     reporter.send(
         "separated",
         seconds=round(time.perf_counter() - started, 1),
@@ -98,10 +98,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="음원 분리와 분석")
     parser.add_argument("source", type=Path, help="음원 파일")
     parser.add_argument("--device", choices=DEVICE_CHOICES, default="auto", help="사용할 장치")
+    parser.add_argument(
+        "--mode", choices=("precision", "compat"), default="precision", help="처리 모드"
+    )
     arguments = parser.parse_args()
 
     reporter = Reporter()
     configure_logging()
+    os.environ["SCOREFORGE_MODE"] = arguments.mode
+    from .runtime import apply_thread_limit
+
+    apply_thread_limit(arguments.mode)
 
     # 모델 파일은 프로젝트 안에만 내려받습니다.
     model_dir = str(Settings().model_dir)
@@ -112,7 +119,8 @@ def main() -> None:
     os.environ["HF_HUB_VERBOSITY"] = "error"
 
     try:
-        process(arguments.source, arguments.device, reporter)
+        device = "cpu" if arguments.mode == "compat" else arguments.device
+        process(arguments.source, device, reporter, arguments.mode)
     except Exception as error:
         logger.exception("작업에 실패했습니다.")
         reporter.send("error", message=_explain(error))

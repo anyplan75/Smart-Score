@@ -91,10 +91,19 @@ def main() -> None:
     parser.add_argument(
         "--task", choices=("notes", "files"), default="notes", help="음표부터 또는 파일만"
     )
+    parser.add_argument(
+        "--mode", choices=("precision", "compat"), default="precision", help="처리 모드"
+    )
     arguments = parser.parse_args()
 
     reporter = Reporter()
     configure_logging()
+    import os
+
+    os.environ["SCOREFORGE_MODE"] = arguments.mode
+    from .runtime import apply_thread_limit
+
+    apply_thread_limit(arguments.mode)
     try:
         process(arguments.folder, arguments.task, reporter)
     except Exception as error:

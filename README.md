@@ -2,13 +2,14 @@
 
 음원을 분석해 악보를 만들고 관리하고 사용하는 앱입니다. 구조와 규칙은 `전체구조안내서.md`와 `AGENTS.md`에 있습니다.
 
-지금은 5단계까지 만들었습니다.
+지금은 6단계까지 만들었고, 비영리 배포 준비를 하고 있습니다. 이 앱은 교회 찬양팀을 위한 **비영리 목적 전용**입니다. 유료로 팔지 않습니다.
 
 - 1단계: 음원을 올리면 6개 악기로 나누고, BPM·박자·조성·코드를 찾고, 웹 믹서에서 6개를 함께 재생합니다.
 - 2단계: 악기별 연주를 미디로 바꾸고, 악보와 타브를 PDF·Guitar Pro·MusicXML 파일로 내보냅니다.
 - 3단계: 악기마다 원곡과 미디 연주를 바꿔 듣고, 키·카포·조율을 바꾸고, 클릭과 음성 안내를 켜고, 음표·코드·박자를 고칩니다.
 - 4단계: 악보를 악기별로 또는 총보로 보고, 구간을 반복하고, 무대에서 잘 보이게 하는 표시 5가지를 켜고 끕니다.
 - 5단계: 팀원이 QR 코드로 설치 없이 들어와 리더와 함께 악보를 보고, 구간 단추와 페달로 옮겨 다니고, 각자 연습하고 필기합니다.
+- 6단계: 셋리스트와 큐 아이디를 두고, 스마트큐 신호로 리더와 팀원 화면을 함께 넘깁니다.
 
 ## 처음 한 번만: 설치 (맥)
 
@@ -31,7 +32,9 @@ npm run build
 
 `tinysoundfont`도 `--no-deps`로 설치합니다. 이 프로그램이 요구하는 `pyaudio`는 스피커로 바로 소리를 낼 때만 필요하고, 여기서는 소리를 파일로만 만듭니다.
 
-처음 쓸 때 한 번씩 내려받는 것이 더 있습니다: 음성 안내 모델(약 92MB, Hugging Face), 악기 소리(MuseScore가 없을 때만, 약 50MB). 그 뒤에는 인터넷 없이 됩니다.
+학습 모델은 설치 묶음에 넣지 않습니다. 서버를 처음 켜면 없는 모델을 공식 경로에서 받고, 화면 위에 진행률이 보입니다. 분리 모델(약 52MB, Hugging Face), 음성 안내 모델(약 92MB, Hugging Face), 악기 소리(MuseScore가 없을 때만, 약 50MB)입니다. 그 뒤에는 인터넷 없이 됩니다. 설치 파일은 아직 만들지 않습니다.
+
+서버를 켜면 GPU, CPU 코어, 메모리를 보고 처리 모드를 고릅니다. GPU가 있고 메모리 16GB 이상, 코어 4개 이상이면 **고속 정밀** 모드이고, 그 밖은 **일반 호환** 모드입니다. 위쪽 **설정**에서 직접 바꿀 수 있습니다. 일반 호환 모드는 CPU에서 소리를 짧게 나눠 처리합니다.
 
 MuseScore를 다른 곳에 설치했다면 환경 변수 `SCOREFORGE_MUSESCORE`에 실행 파일 위치를 적습니다. MuseScore가 없으면 PDF만 만들지 못하고 나머지는 됩니다.
 
@@ -186,6 +189,43 @@ curl -X POST http://127.0.0.1:8710/api/smartcue/trigger -H 'content-type: applic
 
 스마트 큐 제품은 이번 단계에서 고치지 않았습니다. 스마트 큐가 이 신호를 보내게 하는 일은 다음입니다.
 
+### 처리 모드와 라이선스 확인하기
+
+1. 화면 위쪽에 장치와 모드가 보이는지 봅니다. 이 맥미니는 `MPS · 고속 정밀`입니다.
+2. **설정** → **일반 호환**을 누르면 `CPU · 일반 호환`으로 바뀝니다.
+3. **정보 및 라이선스**에 비영리 안내와 도구 목록이 있습니다. 라이선스를 확인하지 못한 항목은 **모름**입니다.
+
+## 라이선스
+
+이 앱은 교회 찬양팀을 위한 비영리 목적 전용입니다. 유료로 팔지 않습니다. 아래는 설치본과 공식 배포 페이지에서 확인한 내용입니다. 확인하지 못한 것은 모름이라고 적었습니다.
+
+| 이름 | 출처 | 라이선스 |
+| --- | --- | --- |
+| Demucs 코드 | https://github.com/adefossez/demucs | MIT |
+| Demucs htdemucs_6s 모델 | https://huggingface.co/adefossez/HTDemucs-6s | 모름 |
+| madmom 코드 | https://github.com/CPJKU/madmom | BSD |
+| madmom 분석 모델 | 설치된 `madmom/models/LICENSE` | CC BY-NC-SA 4.0 |
+| Basic Pitch | 설치본 LICENSE | Apache-2.0 |
+| librosa, resampy | 설치된 패키지 | ISC |
+| soundfile | 설치된 패키지 | BSD-3-Clause |
+| onnxruntime, pretty_midi, mir_eval, mido | 설치된 패키지 | MIT |
+| music21 | 설치된 패키지 | BSD-3-Clause |
+| PyGuitarPro | 설치된 패키지 | LGPL-3.0-only |
+| MuseScore 4 | 따로 설치한 프로그램 | 모름 |
+| MS Basic 악기 소리 | MuseScore 설치 폴더 | 모름 |
+| alphaTab | https://alphatab.net | MPL-2.0 |
+| Bravura 글꼴 | alphaTab에 들어 있는 글꼴 | SIL OFL 1.1 |
+| python-stretch, tinysoundfont | 설치본 LICENSE | MIT |
+| Kokoro 음성 모델 | https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX | Apache-2.0 |
+| uqr, FastAPI, Next.js, React | 설치된 패키지 | MIT |
+| cryptography | 설치된 패키지 | Apache-2.0 또는 BSD-3-Clause |
+| PyTorch | 설치된 패키지 | Apache-2.0 외 여러 라이선스 |
+| Uvicorn, websockets, httpx | 설치된 패키지 | BSD-3-Clause |
+| python-osc | 설치된 패키지 | 퍼블릭 도메인 |
+| huggingface_hub | 설치된 패키지 | Apache-2.0 |
+
+악보의 `♪ alphaTab.net` 표기는 지우지 않습니다.
+
 올린 곡과 결과는 `data/` 폴더에만 저장되고 깃허브에는 올라가지 않습니다.
 
 ## 자동 검사
@@ -207,6 +247,8 @@ npm test && npm run typecheck && npm run lint && npm run build
 5단계는 `test_stage_session.py`(역할, 신호, 시계), `test_stage_server.py`(팀원에게 막은 주소, 세션 닫기, 인증서), 화면 쪽 `stage/stage.test.ts`(시계 차이, 따라가기), `pedal.test.ts`, `marks.test.ts`가 검사합니다.
 
 6단계는 `test_smartcue.py`(셋리스트와 큐 아이디, HTTP·웹소켓·OSC, 구간 이동)가 검사합니다.
+
+처리 모드와 라이선스 목록은 `test_runtime.py`가 검사합니다.
 
 ## 윈도우
 

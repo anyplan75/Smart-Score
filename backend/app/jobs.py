@@ -61,12 +61,32 @@ class WorkerCrashed(Exception):
     pass
 
 
-def worker_command(source: Path, device: str) -> list[str]:
-    return [sys.executable, "-m", "app.worker", str(source), "--device", device]
+def worker_command(source: Path, device: str, mode: str = "precision") -> list[str]:
+    return [
+        sys.executable,
+        "-m",
+        "app.worker",
+        str(source),
+        "--device",
+        device,
+        "--mode",
+        mode,
+    ]
 
 
-def transcription_command(folder: Path, task: TranscriptionTask) -> list[str]:
-    return [sys.executable, "-m", "app.transcription_worker", str(folder), "--task", task]
+def transcription_command(
+    folder: Path, task: TranscriptionTask, mode: str = "precision"
+) -> list[str]:
+    return [
+        sys.executable,
+        "-m",
+        "app.transcription_worker",
+        str(folder),
+        "--task",
+        task,
+        "--mode",
+        mode,
+    ]
 
 
 class JobQueue:
@@ -77,12 +97,14 @@ class JobQueue:
         settings: Settings,
         command: CommandBuilder = worker_command,
         transcribe: TranscriptionCommand = transcription_command,
+        mode_of: Callable[[], str] | None = None,
     ) -> None:
         self._store = store
         self._hub = hub
         self._settings = settings
         self._command = command
         self._transcribe = transcribe
+        self._mode_of = mode_of or (lambda: "precision")
         self._queue: asyncio.Queue[tuple[JobKind, str]] = asyncio.Queue()
         self._task: asyncio.Task[None] | None = None
 
@@ -157,7 +179,7 @@ class JobQueue:
             return self._apply(project.id, event)
 
         async def attempt(device: str) -> None:
-            await self._run_worker(self._command(source, device), apply)
+            await self._run_worker(self._with_mode(self._command, source, device), apply)
 
         async def with_cpu_retry() -> None:
             try:
@@ -190,7 +212,8 @@ class JobQueue:
 
     async def _write_scores(self, project: Project) -> None:
         logger.info("미디와 악보를 만듭니다: %s", project.title)
-        command = self._transcribe(self._store.folder(project.id), project.transcription.task)
+        folder = self._store.folder(project.id)
+        command = self._with_mode(self._transcribe, folder, project.transcription.task)
         reason = await self._reason_of_failure(
             project,
             self._run_worker(command, lambda event: self._apply_transcription(project.id, event)),
@@ -219,6 +242,15 @@ class JobQueue:
             return None
         logger.error("작업에 실패했습니다: %s — %s", project.title, reason)
         return reason
+
+    def _with_mode(self, build: Callable[..., list[str]], *arguments: object) -> list[str]:
+        """시험용 가짜 작업은 인자가 둘뿐이라, 받을 수 있을 때만 모드를 붙입니다."""
+        import inspect
+
+        mode = self._mode_of()
+        if len(inspect.signature(build).parameters) >= len(arguments) + 1:
+            return build(*arguments, mode)
+        return build(*arguments)
 
     async def _run_worker(self, command: list[str], apply: Callable[[Event], bool]) -> None:
         """작업 프로세스를 띄워 소식을 받습니다. apply는 마지막 소식에 True를 돌려줍니다."""

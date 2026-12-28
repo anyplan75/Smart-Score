@@ -25,16 +25,20 @@ _SUSTAIN = 64
 _CENTER = 8192
 _LOUDEST = 0.9
 
-# MuseScore의 기본 음색 MS Basic(MIT)
-_FONT_NAME = "MS Basic.sf3"
-_FONT_HASH = "5ea2375e8bd7d8e71def1036978c1621e85b66934169b6a2744b27b9b3c2d99c"
-_FONT_URL = (
-    "https://raw.githubusercontent.com/musescore/MuseScore/v4.7.8/share/sound/MS%20Basic.sf3"
-)
+# MuseScore에 들어 있는 악기 소리. 라이선스는 설정 화면의 목록을 봅니다.
+FONT_NAME = "MS Basic.sf3"
+FONT_HASH = "5ea2375e8bd7d8e71def1036978c1621e85b66934169b6a2744b27b9b3c2d99c"
+FONT_URL = "https://raw.githubusercontent.com/musescore/MuseScore/v4.7.8/share/sound/MS%20Basic.sf3"
 _INSTALLED_FONTS = {
-    "darwin": Path("/Applications/MuseScore 4.app/Contents/Resources/sound") / _FONT_NAME,
-    "win32": Path("C:/Program Files/MuseScore 4/sound") / _FONT_NAME,
+    "darwin": Path("/Applications/MuseScore 4.app/Contents/Resources/sound") / FONT_NAME,
+    "win32": Path("C:/Program Files/MuseScore 4/sound") / FONT_NAME,
 }
+
+
+def installed_font() -> Path | None:
+    """이 컴퓨터에 설치된 MuseScore의 악기 소리. 없으면 None입니다."""
+    path = _INSTALLED_FONTS.get(sys.platform)
+    return path if path is not None and path.is_file() else None
 
 
 class SoundUnavailable(Exception):
@@ -128,9 +132,8 @@ class MidiPlayer:
         return synth
 
     def _font_path(self) -> Path:
-        installed = _INSTALLED_FONTS.get(sys.platform)
-        downloaded = self._model_dir / "sounds" / _FONT_NAME
-        for path in (downloaded, installed):
+        downloaded = self._model_dir / "sounds" / FONT_NAME
+        for path in (downloaded, installed_font()):
             if path is not None and path.is_file():
                 return path
         logger.info("미디 음색을 내려받습니다.")
@@ -139,7 +142,7 @@ class MidiPlayer:
         digest = hashlib.sha256()
         try:
             with (
-                httpx.stream("GET", _FONT_URL, follow_redirects=True, timeout=30) as response,
+                httpx.stream("GET", FONT_URL, follow_redirects=True, timeout=30) as response,
                 temporary.open("wb") as file,
             ):
                 response.raise_for_status()
@@ -152,7 +155,7 @@ class MidiPlayer:
             raise SoundUnavailable(
                 "미디 음색을 내려받지 못했습니다. 인터넷 연결을 확인해 주세요."
             ) from None
-        if digest.hexdigest() != _FONT_HASH:
+        if digest.hexdigest() != FONT_HASH:
             temporary.unlink(missing_ok=True)
             raise SoundUnavailable("내려받은 미디 음색 파일이 올바르지 않습니다.")
         os.replace(temporary, downloaded)

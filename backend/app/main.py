@@ -41,7 +41,10 @@ from .jobs import (
     transcription_command,
     worker_command,
 )
+from .licenses import catalog
+from .models import ModelPrep
 from .progress import ProgressHub
+from .runtime import CHOICES, MODE_NAMES, RuntimeStore, probe, recommend, resolve
 from .schema import (
     UNFINISHED_TRANSCRIPTION,
     AudioSource,
@@ -81,11 +84,18 @@ def create_app(
     settings: Settings | None = None,
     command: CommandBuilder = worker_command,
     transcribe: TranscriptionCommand = transcription_command,
+    prepare_models: bool = True,
 ) -> FastAPI:
     settings = settings or Settings()
     store = ProjectStore(settings.projects_dir)
     hub = ProgressHub()
-    jobs = JobQueue(store, hub, settings, command, transcribe)
+    runtime = RuntimeStore(settings.data_dir)
+    models = ModelPrep(settings.model_dir)
+
+    def current_mode() -> str:
+        return resolve(runtime.load(), probe())
+
+    jobs = JobQueue(store, hub, settings, command, transcribe, current_mode)
     sounds = SoundLibrary(settings)
     cue = CueLink(HubOptionsStore(settings.data_dir), store.load)
     stage = StageServer(settings, store, sounds, cue)
@@ -129,6 +139,8 @@ def create_app(
         watcher = asyncio.create_task(watch_scores())
         cue.start()
         smartcue.start()
+        if prepare_models:
+            models.start()
         yield
         watcher.cancel()
         smartcue.stop()
@@ -183,6 +195,41 @@ def create_app(
     @app.exception_handler(StageUnavailable)
     async def stage_unavailable(_: Request, error: StageUnavailable) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=503)
+
+    @app.get("/api/runtime")
+    def runtime_status() -> dict[str, object]:
+        hardware = probe()
+        choice = runtime.load()
+        mode = resolve(choice, hardware)
+        device = "cpu" if mode == "compat" else (hardware.gpu or "cpu")
+        return {
+            "choice": choice,
+            "mode": mode,
+            "mode_name": MODE_NAMES[mode],
+            "recommended": recommend(hardware),
+            "device": device,
+            "gpu": hardware.gpu,
+            "cores": hardware.cores,
+            "ram_gb": round(hardware.ram_bytes / 1024**3, 1),
+            "models": models.snapshot(),
+        }
+
+    @app.put("/api/runtime")
+    def save_runtime(body: Annotated[dict[str, object], Body()]) -> dict[str, object]:
+        choice = body.get("choice")
+        if choice not in CHOICES:
+            raise HTTPException(422, "처리 모드는 자동, 고속 정밀, 일반 호환 중 하나여야 합니다.")
+        runtime.save(choice)  # type: ignore[arg-type]
+        return runtime_status()
+
+    @app.post("/api/runtime/models")
+    def retry_models() -> dict[str, object]:
+        models.start()
+        return models.snapshot()
+
+    @app.get("/api/licenses")
+    def licenses() -> dict[str, object]:
+        return catalog()
 
     @app.get("/api/projects")
     def list_projects() -> list[ProjectSummary]:
