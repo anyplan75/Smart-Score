@@ -14,6 +14,8 @@ const VIEWS: readonly (readonly [View, string])[] = [
 interface Props {
   session: SongSession;
   state: SessionState;
+  listOpen: boolean;
+  onList: (open: boolean) => void;
   view: View;
   onView: (view: View) => void;
   mixerOpen: boolean;
@@ -25,13 +27,16 @@ interface Props {
 }
 
 export function LiveBar(props: Props) {
-  const { session, state, view, onView, mixerOpen, onMixer, click, onClick, output, onOutput } =
-    props;
+  const { session, state, listOpen, onList, view, onView, mixerOpen, onMixer } = props;
+  const { click, onClick, output, onOutput } = props;
   const { keyTarget, project, guide } = state;
   const changing = keyTarget !== project.edits.transpose;
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-b border-line bg-panel px-4 py-2">
       <div role="group" aria-label="화면" className="flex gap-2">
+        <Button on={listOpen} onClick={() => onList(!listOpen)}>
+          곡 목록
+        </Button>
         {VIEWS.map(([id, name]) => (
           <Button key={id} on={view === id} onClick={() => onView(id)}>
             {name}
@@ -43,7 +48,7 @@ export function LiveBar(props: Props) {
       </div>
       <Stepper
         label="키"
-        width="w-20"
+        width="w-10"
         value={
           <span className={changing ? "text-solo" : ""}>
             {keyTarget > 0 ? `+${keyTarget}` : keyTarget}
