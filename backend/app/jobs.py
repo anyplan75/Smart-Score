@@ -61,11 +61,16 @@ class WorkerCrashed(Exception):
     pass
 
 
+def _program(module: str, flag: str) -> list[str]:
+    """개발에서는 파이썬 모듈로, 설치 파일에서는 같은 실행 파일로 작업을 띄웁니다."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, flag]
+    return [sys.executable, "-m", module]
+
+
 def worker_command(source: Path, device: str, mode: str = "precision") -> list[str]:
     return [
-        sys.executable,
-        "-m",
-        "app.worker",
+        *_program("app.worker", "--worker"),
         str(source),
         "--device",
         device,
@@ -78,9 +83,7 @@ def transcription_command(
     folder: Path, task: TranscriptionTask, mode: str = "precision"
 ) -> list[str]:
     return [
-        sys.executable,
-        "-m",
-        "app.transcription_worker",
+        *_program("app.transcription_worker", "--transcription"),
         str(folder),
         "--task",
         task,
@@ -263,7 +266,7 @@ class JobQueue:
         process = await asyncio.create_subprocess_exec(
             *command,
             stdout=asyncio.subprocess.PIPE,
-            cwd=BACKEND_DIR,
+            cwd=self._settings.data_dir if getattr(sys, "frozen", False) else BACKEND_DIR,
             env=environment,
             limit=_LINE_LIMIT,
         )

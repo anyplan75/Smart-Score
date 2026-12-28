@@ -1,7 +1,7 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import type { SongSession } from "@/session/song-session";
 import type { Loop } from "@/timing/clock";
-import { SERVER_URL } from "@/서버연결/api";
+import { serverUrl } from "@/서버연결/api";
 import { Link } from "./link";
 import { CLOSED, type Command, HOST, type OpenSession, type StageSnapshot } from "./messages";
 import { SessionClock } from "./session-clock";
@@ -51,7 +51,7 @@ export class StageHost {
   constructor(onSong: (id: string) => void) {
     this.onSong = onSong;
     this.link = new Link({
-      url: () => `${SERVER_URL.replace(/^http/, "ws")}/ws/stage${this.takeOver ? "?take_over=true" : ""}`,
+      url: () => `${serverUrl().replace(/^http/, "ws")}/ws/stage${this.takeOver ? "?take_over=true" : ""}`,
       clock: this.clock,
       onMessage: (message) => {
         if (message.type === "session") this.receive(message);

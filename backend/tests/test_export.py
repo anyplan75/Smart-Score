@@ -266,7 +266,9 @@ def test_without_musescore_only_pdf_is_missing(tmp_path: Path, monkeypatch) -> N
         if file.format != "pdf":
             assert file.path
         elif file.stem_id != "vocals":
-            assert file.reason == "MuseScore가 설치되어 있지 않음"
+            assert file.reason == (
+                "PDF를 만들려면 MuseScore 4를 설치해 주세요. 설치 파일에는 MuseScore가 들어 있지 않습니다."
+            )
 
 
 def test_song_without_notes(tmp_path: Path) -> None:

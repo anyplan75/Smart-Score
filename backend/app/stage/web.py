@@ -30,7 +30,7 @@ from .songs import StageSong, stage_song
 # 받아 온 웹 화면의 주소를 httpx가 로그에 남기지 않게 합니다.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
-_PAGES = {"/team", "/team.webmanifest", "/sw.js", "/icon.svg", "/favicon.ico"}
+_PAGES = {"/team", "/team/", "/team.webmanifest", "/sw.js", "/icon.svg", "/favicon.ico"}
 _FOLDERS = ("/_next/static/", "/alphatab/")
 _PASSED_ON = {
     "content-type",

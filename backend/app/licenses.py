@@ -33,7 +33,12 @@ ITEMS: tuple[tuple[str, str, str, str], ...] = (
         "CC BY-NC-SA 4.0",
         "설치된 madmom/models/LICENSE에서 확인",
     ),
-    ("Basic Pitch 코드와 모델", "basic-pitch 0.4.0 설치본", "Apache-2.0", "설치본 LICENSE 파일"),
+    (
+        "Basic Pitch 코드와 모델",
+        "https://github.com/spotify/basic-pitch",
+        "Apache-2.0",
+        "설치본 LICENSE 파일. 설치 파일에는 모델을 넣지 않고, 없으면 v0.4.0의 nmp.onnx를 받습니다",
+    ),
     ("librosa", "https://librosa.org", "ISC", "설치된 패키지의 라이선스 표시"),
     ("resampy", "https://github.com/bmcfee/resampy", "ISC", "설치된 패키지의 라이선스 표시"),
     ("soundfile", "https://github.com/bastibe/python-soundfile", "BSD-3-Clause", "설치된 패키지"),
@@ -108,6 +113,13 @@ ITEMS: tuple[tuple[str, str, str, str], ...] = (
     ("SciPy", "https://scipy.org", "BSD", "설치된 패키지의 분류"),
     ("Next.js", "https://nextjs.org", "MIT", "설치된 패키지"),
     ("React", "https://react.dev", "MIT", "설치된 패키지"),
+    ("Electron", "https://www.electronjs.org", "MIT", "설치된 electron 39.2.7의 package.json"),
+    (
+        "PyInstaller 부트로더",
+        "https://pyinstaller.org",
+        "GPL-2.0-or-later, 배포 예외 있음",
+        "설치된 PyInstaller 6.22.3의 라이선스 문구. 설치 파일을 만드는 데 쓰며, 예외는 만든 프로그램을 배포할 수 있게 합니다",
+    ),
 )
 
 

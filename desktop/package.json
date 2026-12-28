@@ -1,0 +1,55 @@
+{
+  "name": "scoreforge-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ScoreForge AI 데스크톱 창",
+  "main": "main.js",
+  "author": "anyplan75",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac dmg --arm64"
+  },
+  "devDependencies": {
+    "electron": "39.2.7",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "ai.scoreforge.desktop",
+    "productName": "ScoreForge AI",
+    "copyright": "Copyright (c) 2026 anyplan75",
+    "asar": true,
+    "directories": {
+      "output": "../release"
+    },
+    "files": [
+      "main.js",
+      "loading.html",
+      "icon.png"
+    ],
+    "mac": {
+      "category": "public.app-category.music",
+      "icon": "icon.png",
+      "target": [
+        "dmg"
+      ],
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "ScoreForge AI",
+      "artifactName": "ScoreForge_AI.dmg"
+    },
+    "extraResources": [
+      {
+        "from": "../release/backend/scoreforge-backend",
+        "to": "backend"
+      },
+      {
+        "from": "../frontend/out",
+        "to": "web"
+      }
+    ]
+  }
+}

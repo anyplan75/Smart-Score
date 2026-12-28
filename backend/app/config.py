@@ -89,7 +89,15 @@ class Settings:
     web_url: str = field(
         default_factory=lambda: os.environ.get("SCOREFORGE_WEB_URL", "http://127.0.0.1:3710")
     )
-    secret_dir: Path = field(default_factory=lambda: ROOT_DIR / "비밀파일")
+    secret_dir: Path = field(
+        default_factory=lambda: Path(os.environ.get("SCOREFORGE_SECRET_DIR", ROOT_DIR / "비밀파일"))
+    )
+    # 설치 파일에서만 씁니다. 있으면 이 폴더의 웹 화면을 같은 서버가 보여 줍니다.
+    web_dir: Path | None = field(
+        default_factory=lambda: (
+            Path(value) if (value := os.environ.get("SCOREFORGE_WEB_DIR")) else None
+        )
+    )
 
     @property
     def projects_dir(self) -> Path:
