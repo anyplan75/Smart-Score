@@ -59,7 +59,9 @@ def engrave_pdfs(jobs: Sequence[PrintJob], work_dir: Path) -> None:
     """PDF를 만듭니다. 만들지 못한 PDF는 파일이 없는 것으로 구분합니다."""
     program = find_musescore()
     if program is None:
-        raise EngravingFailed("MuseScore가 설치되어 있지 않음")
+        raise EngravingFailed(
+            "PDF를 만들려면 MuseScore 4를 설치해 주세요. 설치 파일에는 MuseScore가 들어 있지 않습니다."
+        )
     marked, sheets = [], []
     for number, job in enumerate(jobs):
         source = work_dir / f"{number}.musicxml"

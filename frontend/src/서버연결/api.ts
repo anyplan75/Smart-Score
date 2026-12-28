@@ -1,7 +1,13 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import type { Edits, Project, ScoreView, SongSummary, StemId, TuningName } from "./types";
 
-export const SERVER_URL = process.env.NEXT_PUBLIC_SCOREFORGE_API ?? "http://127.0.0.1:8710";
+/** 설치 파일에서는 화면과 서버가 같은 주소를 씁니다. 개발에서는 8710번입니다. */
+export function serverUrl(): string {
+  if (process.env.NEXT_PUBLIC_SCOREFORGE_SAME_ORIGIN === "1" && typeof window !== "undefined") {
+    return window.location.origin;
+  }
+  return process.env.NEXT_PUBLIC_SCOREFORGE_API ?? "http://127.0.0.1:8710";
+}
 const RECONNECT_MS = 2000;
 
 /** 화면에 그대로 보여 줄 수 있는 한국어 오류 */
@@ -10,7 +16,7 @@ export class ServerError extends Error {}
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`${SERVER_URL}${path}`, init);
+    response = await fetch(`${serverUrl()}${path}`, init);
   } catch (error) {
     if (init?.signal?.aborted) throw error;
     throw new ServerError("서버에 연결할 수 없습니다.");
@@ -189,7 +195,7 @@ export function watchSongs(
   let closed = false;
 
   const connect = () => {
-    socket = new WebSocket(`${SERVER_URL.replace(/^http/, "ws")}/ws/progress`);
+    socket = new WebSocket(`${serverUrl().replace(/^http/, "ws")}/ws/progress`);
     socket.onopen = () => onConnection(true);
     socket.onmessage = (event: MessageEvent<string>) => onSong(JSON.parse(event.data));
     socket.onclose = () => {

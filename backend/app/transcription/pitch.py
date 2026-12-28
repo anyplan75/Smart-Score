@@ -40,11 +40,11 @@ def _model():
     # 쓰지 않는 엔진(TensorFlow 등)이 없다는 안내가 경고로 나오므로 불러오는 동안만 끕니다.
     logging.disable(logging.WARNING)
     try:
-        import basic_pitch
         from basic_pitch.inference import Model
 
-        folder = Path(basic_pitch.__file__).parent
-        return Model(folder / "saved_models" / "icassp_2022" / "nmp.onnx")
+        from ..pitch_model import pitch_model_path
+
+        return Model(pitch_model_path())
     finally:
         logging.disable(logging.NOTSET)
 

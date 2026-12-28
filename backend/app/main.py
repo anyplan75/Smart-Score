@@ -63,6 +63,7 @@ from .sound.voice import WORDS
 from .stage.server import StageServer, StageUnavailable
 from .stage.setlist import Setlist
 from .storage import ProjectNotFound, ProjectStore
+from .web_files import attach_web
 
 logger = logging.getLogger("scoreforge.server")
 
@@ -493,6 +494,9 @@ def create_app(
                 pass
             finally:
                 sender.cancel()
+
+    if settings.web_dir is not None:
+        attach_web(app, settings.web_dir)
 
     return app
 

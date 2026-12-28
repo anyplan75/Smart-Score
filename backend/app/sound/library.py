@@ -25,6 +25,13 @@ _KEPT = 3
 _PITCH_WORKERS = 4
 
 
+def _pitch_command() -> list[str]:
+    """설치 파일에서는 같은 실행 파일로 이조합니다."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--pitch"]
+    return [sys.executable, "-m", "app.sound.pitch"]
+
+
 class SoundLibrary:
     def __init__(self, settings: Settings) -> None:
         self._player = MidiPlayer(settings.model_dir)
@@ -38,11 +45,11 @@ class SoundLibrary:
 
     def shifted_stem(self, folder: Path, source: Path, stem_id: StemId, semitones: int) -> Path:
         def make(target: Path) -> None:
-            command = [sys.executable, "-m", "app.sound.pitch"]
+            command = _pitch_command()
             with self._pitch_slots:
                 done = subprocess.run(
                     [*command, str(source), str(target), str(semitones)],
-                    cwd=BACKEND_DIR,
+                    cwd=folder if getattr(sys, "frozen", False) else BACKEND_DIR,
                     stderr=subprocess.PIPE,
                     check=False,
                 )

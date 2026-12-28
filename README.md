@@ -2,7 +2,7 @@
 
 음원을 분석해 악보를 만들고 관리하고 사용하는 앱입니다. 구조와 규칙은 `전체구조안내서.md`와 `AGENTS.md`에 있습니다.
 
-지금은 6단계까지 만들었고, 비영리 배포 준비를 하고 있습니다. 이 앱은 교회 찬양팀을 위한 **비영리 목적 전용**입니다. 유료로 팔지 않습니다.
+지금은 6단계와 비영리 안내까지 만들었고, 맥 설치 파일을 준비하고 있습니다. 이 앱은 교회 찬양팀을 위한 **비영리 목적 전용**입니다. 유료로 팔지 않습니다. 유료 인증키와 체험판 곡 수 제한은 없습니다.
 
 - 1단계: 음원을 올리면 6개 악기로 나누고, BPM·박자·조성·코드를 찾고, 웹 믹서에서 6개를 함께 재생합니다.
 - 2단계: 악기별 연주를 미디로 바꾸고, 악보와 타브를 PDF·Guitar Pro·MusicXML 파일로 내보냅니다.
@@ -11,7 +11,19 @@
 - 5단계: 팀원이 QR 코드로 설치 없이 들어와 리더와 함께 악보를 보고, 구간 단추와 페달로 옮겨 다니고, 각자 연습하고 필기합니다.
 - 6단계: 셋리스트와 큐 아이디를 두고, 스마트큐 신호로 리더와 팀원 화면을 함께 넘깁니다.
 
-## 처음 한 번만: 설치 (맥)
+## 맥 설치 파일
+
+Apple Silicon 맥에서는 `ScoreForge_AI.dmg`를 열고 **ScoreForge AI**를 응용 프로그램 폴더로 끌어다 놓은 뒤, 아이콘을 더블클릭합니다. 파이썬과 터미널은 필요 없습니다.
+
+학습 모델은 설치 파일에 들어 있지 않습니다. 처음 켜면 없는 모델을 공식 경로에서 받고, 화면 위에 진행률이 보입니다. 창을 닫으면 분석 서버도 함께 꺼집니다.
+
+PDF 악보를 만들려면 MuseScore 4를 따로 설치합니다(`brew install --cask musescore`). 설치 파일에는 MuseScore가 들어 있지 않습니다. 없으면 PDF만 만들지 못하고, 화면에 설치 안내가 나옵니다.
+
+이 설치 파일은 Apple 서명이 없습니다. 처음 열 때 맥이 막으면, 아이콘을 오른쪽 클릭하고 **열기**를 누릅니다. 팀원 QR을 쓰려면 맥이 들어오는 연결을 물을 때 허용합니다. 9000번을 다른 프로그램이 쓰고 있으면 스마트큐 OSC는 빈 번호로 받습니다.
+
+윈도우용 `ScoreForge_AI_Setup.exe`는 스크립트만 있고, 이 맥에서는 만들지 않았습니다.
+
+## 개발용: 처음 한 번만 설치 (맥)
 
 필요한 것: Python 3.12, Node.js 20.9 이상, git, Xcode 명령줄 도구, MuseScore 4(PDF 악보용. `brew install --cask musescore`).
 
@@ -32,7 +44,7 @@ npm run build
 
 `tinysoundfont`도 `--no-deps`로 설치합니다. 이 프로그램이 요구하는 `pyaudio`는 스피커로 바로 소리를 낼 때만 필요하고, 여기서는 소리를 파일로만 만듭니다.
 
-학습 모델은 설치 묶음에 넣지 않습니다. 서버를 처음 켜면 없는 모델을 공식 경로에서 받고, 화면 위에 진행률이 보입니다. 분리 모델(약 52MB, Hugging Face), 음성 안내 모델(약 92MB, Hugging Face), 악기 소리(MuseScore가 없을 때만, 약 50MB)입니다. 그 뒤에는 인터넷 없이 됩니다. 설치 파일은 아직 만들지 않습니다.
+학습 모델은 설치 묶음에 넣지 않습니다. 서버를 처음 켜면 없는 모델을 공식 경로에서 받고, 화면 위에 진행률이 보입니다. 분리 모델(약 52MB, Hugging Face), 음성 안내 모델(약 92MB, Hugging Face), 음 찾기 모델(설치 파일에서 패키지 안의 모델이 없을 때, Basic Pitch v0.4.0), 악기 소리(MuseScore가 없을 때만, 약 50MB)입니다. 그 뒤에는 인터넷 없이 됩니다.
 
 서버를 켜면 GPU, CPU 코어, 메모리를 보고 처리 모드를 고릅니다. GPU가 있고 메모리 16GB 이상, 코어 4개 이상이면 **고속 정밀** 모드이고, 그 밖은 **일반 호환** 모드입니다. 위쪽 **설정**에서 직접 바꿀 수 있습니다. 일반 호환 모드는 CPU에서 소리를 짧게 나눠 처리합니다.
 
@@ -205,7 +217,9 @@ curl -X POST http://127.0.0.1:8710/api/smartcue/trigger -H 'content-type: applic
 | Demucs htdemucs_6s 모델 | https://huggingface.co/adefossez/HTDemucs-6s | 모름 |
 | madmom 코드 | https://github.com/CPJKU/madmom | BSD |
 | madmom 분석 모델 | 설치된 `madmom/models/LICENSE` | CC BY-NC-SA 4.0 |
-| Basic Pitch | 설치본 LICENSE | Apache-2.0 |
+| Basic Pitch | https://github.com/spotify/basic-pitch | Apache-2.0 |
+| Electron | https://www.electronjs.org | MIT |
+| PyInstaller 부트로더 | https://pyinstaller.org | GPL-2.0-or-later, 배포 예외 있음 |
 | librosa, resampy | 설치된 패키지 | ISC |
 | soundfile | 설치된 패키지 | BSD-3-Clause |
 | onnxruntime, pretty_midi, mir_eval, mido | 설치된 패키지 | MIT |

@@ -137,6 +137,23 @@ def test_websocket_and_osc_are_received(tmp_path: Path) -> None:
             assert any(item["source"] == "웹소켓" and item["ok"] for item in log)
 
 
+def test_busy_osc_port_moves_to_a_free_port() -> None:
+    from app.smartcue.osc import OscListener
+
+    holder = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    holder.bind(("127.0.0.1", 0))
+    busy = holder.getsockname()[1]
+    listener = OscListener(busy, lambda *_: None)
+    try:
+        listener.start()
+        assert listener.running
+        assert listener.error is None
+        assert listener.port != busy
+    finally:
+        listener.stop()
+        holder.close()
+
+
 def test_jump_section_uses_song_form(tmp_path: Path) -> None:
     with running(tmp_path, smartcue_osc_port=0) as client:
         first, _ = two_songs(client, tmp_path)

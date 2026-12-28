@@ -10,6 +10,7 @@ from pathlib import Path
 
 import httpx
 
+from .pitch_model import PITCH_HASH, PITCH_URL, bundled_pitch_model
 from .sound.synth import FONT_HASH, FONT_NAME, FONT_URL
 from .sound.synth import installed_font as muse_font
 
@@ -67,6 +68,9 @@ class ModelPrep:
         os.environ["HF_HOME"] = str(self._model_dir)
         os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
         steps = [("분리 모델", self._demucs), ("음성 안내 모델", self._voice)]
+        pitch = self._model_dir / "basic-pitch" / "nmp.onnx"
+        if bundled_pitch_model() is None and not pitch.is_file():
+            steps.append(("음 찾기 모델", self._pitch))
         if muse_font() is None:
             steps.append(("악기 소리", self._font))
         for index, (name, task) in enumerate(steps):
@@ -98,6 +102,38 @@ class ModelPrep:
                 f"{name} 내려받는 중",
             )
             hf_hub_download(repo, filename, revision=revision, cache_dir=cache)
+
+    def _pitch(self, index: int, total: int, name: str) -> None:
+        import hashlib
+
+        target = self._model_dir / "basic-pitch" / "nmp.onnx"
+        if target.is_file():
+            return
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_suffix(".tmp")
+        digest = hashlib.sha256()
+        received = 0
+        try:
+            with (
+                httpx.stream("GET", PITCH_URL, follow_redirects=True, timeout=30) as response,
+                temporary.open("wb") as file,
+            ):
+                response.raise_for_status()
+                expected = int(response.headers.get("content-length") or 0)
+                for chunk in response.iter_bytes():
+                    digest.update(chunk)
+                    file.write(chunk)
+                    received += len(chunk)
+                    if expected:
+                        part = received / expected
+                        self._set(int((index + part) / total * 100), f"{name} 내려받는 중")
+        except (httpx.HTTPError, OSError):
+            temporary.unlink(missing_ok=True)
+            raise
+        if digest.hexdigest() != PITCH_HASH:
+            temporary.unlink(missing_ok=True)
+            raise OSError("내려받은 음 찾기 모델이 올바르지 않습니다.")
+        os.replace(temporary, target)
 
     def _font(self, index: int, total: int, name: str) -> None:
         import hashlib

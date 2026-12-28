@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import logging
+import socket
 import threading
 from collections.abc import Callable
 
@@ -11,6 +12,12 @@ from pythonosc.dispatcher import Dispatcher
 from pythonosc.osc_server import ThreadingOSCUDPServer
 
 logger = logging.getLogger("scoreforge.smartcue")
+
+
+def _free_udp_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
 
 
 class OscListener:
@@ -30,16 +37,23 @@ class OscListener:
             return
         dispatcher = Dispatcher()
         dispatcher.set_default_handler(self._handle)
+        wanted = self.port
         try:
             # 이 컴퓨터에서만 받습니다. 다른 기기의 스마트큐는 아직 열지 않습니다.
-            self._server = ThreadingOSCUDPServer(("127.0.0.1", self.port), dispatcher)
+            self._server = ThreadingOSCUDPServer(("127.0.0.1", wanted), dispatcher)
         except OSError:
-            self.error = (
-                f"OSC {self.port}번을 열지 못했습니다. 다른 프로그램이 쓰고 있으면 "
-                "SCOREFORGE_SMARTCUE_OSC_PORT로 다른 번호를 정해 주세요."
-            )
-            logger.warning("%s", self.error)
-            return
+            try:
+                chosen = _free_udp_port()
+                self._server = ThreadingOSCUDPServer(("127.0.0.1", chosen), dispatcher)
+            except OSError:
+                self.error = (
+                    f"OSC {wanted}번을 열지 못했습니다. 다른 프로그램이 쓰고 있으면 "
+                    "SCOREFORGE_SMARTCUE_OSC_PORT로 다른 번호를 정해 주세요."
+                )
+                logger.warning("%s", self.error)
+                return
+            self.port = chosen
+            logger.warning("OSC %d번이 사용 중이라 %d번으로 받습니다.", wanted, chosen)
         self.error = None
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
