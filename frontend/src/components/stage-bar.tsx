@@ -38,7 +38,7 @@ export function StageBar({ grid, engine, stage, noticeRef }: Props) {
 
   if (!stage.lights && !stage.notice) return null;
   return (
-    <div className="flex h-16 shrink-0 gap-2 bg-black p-1">
+    <div className="-order-1 flex h-16 shrink-0 gap-2 bg-black p-1">
       {stage.lights && (
         <ol ref={lights} aria-label="박자 표시등" className="flex min-w-0 flex-1 gap-1.5">
           {Array.from({ length: count }, (_, index) => (
@@ -56,7 +56,7 @@ export function StageBar({ grid, engine, stage, noticeRef }: Props) {
         <div
           ref={alert}
           data-testid="notice"
-          className={`flex items-center justify-center gap-4 overflow-hidden rounded-lg bg-solo px-3 text-black opacity-0 ${stage.lights ? "w-72" : "flex-1"}`}
+          className={`flex items-center justify-center gap-4 overflow-hidden rounded-lg bg-solo px-3 text-black opacity-0 will-change-[opacity] ${stage.lights ? "w-72" : "flex-1"}`}
         >
           <span ref={name} className="truncate text-2xl font-extrabold" />
           <span ref={number} className="text-5xl leading-none font-extrabold tabular-nums" />

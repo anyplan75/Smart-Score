@@ -54,53 +54,51 @@ export function ScorePanel({ session, state, noticeRef, large, onEnlarge }: Prop
   return (
     <section aria-label="악보" className="flex min-h-0 flex-1 flex-col">
       {!large && (
-      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2">
-        <PartPicker
-          project={project}
-          selected={stem}
-          names={PART_NAMES}
-          onSelect={setWanted}
-          all={{ on: wanted === "all", onSelect: () => setWanted("all") }}
-        />
-        <div role="group" aria-label="구간 반복" className="flex gap-2">
-          <Button on={marks.a !== null} aria-label="여기를 A로" onClick={() => session.mark("a")}>
-            A
-          </Button>
-          <Button on={marks.b !== null} aria-label="여기를 B로" onClick={() => session.mark("b")}>
-            B
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2">
+          <PartPicker
+            project={project}
+            selected={stem}
+            names={PART_NAMES}
+            onSelect={setWanted}
+            all={{ on: wanted === "all", onSelect: () => setWanted("all") }}
+          />
+          <div role="group" aria-label="구간 반복" className="flex gap-2">
+            <Button on={marks.a !== null} aria-label="여기를 A로" onClick={() => session.mark("a")}>
+              A
+            </Button>
+            <Button on={marks.b !== null} aria-label="여기를 B로" onClick={() => session.mark("b")}>
+              B
+            </Button>
+            <Button
+              on={looping}
+              color="bg-solo"
+              disabled={marks.a === null || marks.b === null}
+              onClick={() => session.setLooping(!looping)}
+            >
+              반복
+            </Button>
+          </div>
+          <Button on={opened} onClick={() => setOpened((now) => !now)}>
+            설정
           </Button>
           <Button
-            on={looping}
-            color="bg-solo"
-            disabled={marks.a === null || marks.b === null}
-            onClick={() => session.setLooping(!looping)}
+            onClick={() => {
+              setOpened(false);
+              onEnlarge();
+            }}
           >
-            반복
+            크게
           </Button>
+          {stem && setup.capo > 0 && <strong className="text-lg text-solo">카포 {setup.capo}</strong>}
+          {unplayable > 0 && (
+            <strong role="status" className="text-lg text-mute">
+              연주 불가 {unplayable}개
+            </strong>
+          )}
         </div>
-        <Button on={opened} onClick={() => setOpened((now) => !now)}>
-          설정
-        </Button>
-        <Button
-          onClick={() => {
-            setOpened(false);
-            onEnlarge();
-          }}
-        >
-          크게
-        </Button>
-        {stem && setup.capo > 0 && <strong className="text-lg text-solo">카포 {setup.capo}</strong>}
-        {unplayable > 0 && (
-          <strong role="status" className="text-lg text-mute">
-            연주 불가 {unplayable}개
-          </strong>
-        )}
-      </div>
       )}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {opened && (
-          <ScoreSettings stem={stem} setup={setup} onSetup={changeSetup} onClose={close} />
-        )}
+        {opened && <ScoreSettings stem={stem} setup={setup} onSetup={changeSetup} onClose={close} />}
         {error && (
           <p role="alert" className="m-auto text-xl text-mute">
             {error}

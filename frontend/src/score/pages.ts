@@ -10,8 +10,8 @@ export interface Span {
 /**
  * 화면 맨 앞에 둘 줄(가로 악보에서는 마디)을 고릅니다.
  *
- * playing은 지금 연주하는 곳, ahead는 미리 보여 줄 곳입니다. 둘이 함께 들어가지 않으면 미리 넘기지
- * 않습니다. 연주 중인 곳은 언제나 화면에 남습니다.
+ * playing은 지금 연주하는 곳, ahead는 미리 보여 줄 곳입니다. 연주 중인 곳은 언제나 화면에 남깁니다.
+ * 둘이 함께 들어가지 않으면, 함께 들어가는 가장 먼 곳까지만 미리 보여 줍니다.
  */
 export function chooseFirst(
   spans: readonly Span[],
@@ -22,10 +22,11 @@ export function chooseFirst(
 ): number {
   const fits = (from: number, to: number) => from === to || spans[to].to - spans[from].from <= size;
   const shown = (index: number) => index >= first && fits(first, index);
-  if (shown(playing) && shown(ahead)) return first;
-  const [early, late] = playing < ahead ? [playing, ahead] : [ahead, playing];
-  if (fits(early, late)) return early;
-  return shown(playing) ? first : playing;
+  let target = ahead;
+  while (target > playing && !fits(playing, target)) target--;
+  if (target < playing && !fits(target, playing)) target = playing;
+  if (shown(playing) && shown(target)) return first;
+  return Math.min(playing, target);
 }
 
 /** 시각마다의 가로 위치. 사이는 고르게 이어 갑니다. */

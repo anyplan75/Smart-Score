@@ -24,7 +24,6 @@ const TAB_FONT = "Arial, sans-serif";
 
 export interface Label {
   key: string;
-  bar: number;
   /** 앞 줄에서 이어지는 코드 */
   carried?: boolean;
   x: number;
@@ -135,9 +134,7 @@ export class Sheet {
 
   private setStrip(strip: boolean): void {
     this.strip = strip;
-    this.api.settings.display.layoutMode = strip
-      ? this.at.LayoutMode.Horizontal
-      : this.at.LayoutMode.Page;
+    this.api.settings.display.layoutMode = strip ? this.at.LayoutMode.Horizontal : this.at.LayoutMode.Page;
     this.reserveHead();
   }
 
@@ -255,16 +252,20 @@ function measure(
       if (drawn === 0) points.set(info.start_sec, x + Math.min(16, w / 4));
       if (master === system.bars.at(-1)) points.set(info.end_sec, x + w);
 
-      const cover = { bar: master.index, x, y: top + HEAD_ROOM, width: w, height: bottom - top - HEAD_ROOM };
-      if (index === 0) {
-        // alphaTab 표기가 있을 수 있는 자리(첫 보표 위 오른쪽 끝)는 덮지 않습니다.
-        const mark = Math.min(w, MARK_WIDTH * scale);
-        const above = Math.max(0, master.bars[0].visualBounds.y - cover.y);
-        covers.push({ ...cover, width: w - mark });
-        covers.push({ ...cover, x: x + w - mark, y: cover.y + above, width: mark, height: cover.height - above });
-      } else {
+      // 구간 이름과 코드도 함께 흐려지도록 줄 맨 위부터 덮습니다.
+      const cover = { bar: master.index, x, y: top, width: w, height: bottom - top };
+      if (index > 0) {
         covers.push(cover);
+        continue;
       }
+      // alphaTab 표기가 있을 수 있는 자리(첫 보표 위 오른쪽 끝)는 덮지 않습니다.
+      const mark = Math.min(w, MARK_WIDTH * scale);
+      const staffTop = Math.max(top + HEAD_ROOM, master.bars[0].visualBounds.y);
+      covers.push(
+        { ...cover, width: w - mark },
+        { ...cover, x: x + w - mark, width: mark, height: HEAD_ROOM },
+        { ...cover, x: x + w - mark, y: staffTop, width: mark, height: bottom - staffTop },
+      );
     }
     if (index === 0) {
       for (const { beats, visualBounds } of system.bars[0].bars) {
@@ -293,7 +294,7 @@ function measure(
     const info = view.bars[chord.bar];
     const time = info.start_sec + chord.place * (info.end_sec - info.start_sec);
     const { x, y } = place(chord.bar, time);
-    return { key: `${index}`, bar: chord.bar, x: x - 4, y: y + CHORD_TOP, text: chord.symbol };
+    return { key: `${index}`, x: x - 4, y: y + CHORD_TOP, text: chord.symbol };
   });
   const visible = chords.filter(({ x, y }, index) => {
     const next = chords[index + 1];
@@ -307,30 +308,22 @@ function measure(
     paths,
     bars,
     covers,
-    chords: [...visible, ...carriedChords(visible, systems, systemOfBar, paths)],
+    chords: [...visible, ...carriedChords(visible, systems, paths)],
     sections: view.sections.map(({ id, bar, label }) => {
       const { y } = place(bar, view.bars[bar].start_sec);
-      return { key: id, bar, x: bars[bar].from, y: y + 2, text: label };
+      return { key: id, x: bars[bar].from, y: y + 2, text: label };
     }),
     partTops,
   };
 }
 
 /** 줄이 바뀌어도 지금 코드를 알 수 있게, 앞 줄에서 이어지는 코드를 줄 처음에 한 번 더 적습니다. */
-function carriedChords(
-  chords: Label[],
-  systems: Span[],
-  systemOfBar: number[],
-  paths: TimePath[],
-): Label[] {
+function carriedChords(chords: Label[], systems: Span[], paths: TimePath[]): Label[] {
   return systems.flatMap(({ from, to }, index) => {
     const before = chords.findLast((chord) => chord.y < from);
     const x = paths[index].start - 4;
-    const crowded = chords.some(
-      (chord) => chord.y >= from && chord.y < to && chord.x - x < CARRIED_WIDTH,
-    );
+    const crowded = chords.some((chord) => chord.y >= from && chord.y < to && chord.x - x < CARRIED_WIDTH);
     if (!before || crowded) return [];
-    const bar = systemOfBar.indexOf(index);
-    return [{ key: `carried-${index}`, bar, carried: true, x, y: from + CHORD_TOP, text: before.text }];
+    return [{ key: `carried-${index}`, carried: true, x, y: from + CHORD_TOP, text: before.text }];
   });
 }

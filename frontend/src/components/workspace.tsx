@@ -85,7 +85,6 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
 
   return (
     <>
-      {view === "score" && <StageBar grid={grid} engine={engine} stage={stage} noticeRef={noticeRef} />}
       {state.error && <Notice onClose={() => session.dismissError()}>{state.error}</Notice>}
       <TransportBar
         project={project}
@@ -97,24 +96,34 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
         onExport={() => setExporting((open) => !open)}
         onShrink={large ? () => setLarge(false) : undefined}
       />
-      {!large && (<LiveBar
-        session={session}
-        state={state}
-        onOpenList={onOpenList}
-        view={view}
-        onView={changeView}
-        mixerOpen={mixerOpen}
-        onMixer={setMixerOpen}
-        click={click}
-        onClick={setClick}
-        output={output}
-        onOutput={setOutput}
-      />)}
+      {!large && (
+        <LiveBar
+          session={session}
+          state={state}
+          onOpenList={onOpenList}
+          view={view}
+          onView={changeView}
+          mixerOpen={mixerOpen}
+          onMixer={setMixerOpen}
+          click={click}
+          onClick={setClick}
+          output={output}
+          onOutput={setOutput}
+        />
+      )}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {view === "wave" && (
           <Timeline stems={project.stems} engine={engine} gains={gains} loop={engine.loop} />
         )}
-        {view === "score" && <ScorePanel session={session} state={state} noticeRef={noticeRef} large={large} onEnlarge={() => setLarge(true)} />}
+        {view === "score" && (
+          <ScorePanel
+            session={session}
+            state={state}
+            noticeRef={noticeRef}
+            large={large}
+            onEnlarge={() => setLarge(true)}
+          />
+        )}
         {view === "edit" && <NoteEditor session={session} state={state} />}
         {mixerOpen && !large && (
           <Mixer
@@ -123,17 +132,15 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
             transcription={transcription}
             midiReady={midiReady}
             mix={mix}
-            onMix={(id, change) =>
-              setMix((current) => ({ ...current, [id]: { ...current[id], ...change } }))
-            }
+            onMix={(id, change) => setMix((current) => ({ ...current, [id]: { ...current[id], ...change } }))}
             cueFader={cueFader}
             onCueFader={setCueFader}
           />
         )}
-        {exporting && (
-          <ExportPanel project={project} transcription={transcription} onClose={closeExport} />
-        )}
+        {exporting && <ExportPanel project={project} transcription={transcription} onClose={closeExport} />}
       </div>
+      {/* 악보가 정한 예고를 같은 화면에서 바로 보여 주도록 악보 뒤에 그리고, 자리만 맨 위로 옮깁니다. */}
+      {view === "score" && <StageBar grid={grid} engine={engine} stage={stage} noticeRef={noticeRef} />}
     </>
   );
 }
@@ -168,8 +175,6 @@ async function startPlayback(session: SongSession): Promise<void> {
     session.dismissError();
     await engine.play();
   } catch (reason) {
-    session.report(
-      reason instanceof PlaybackError ? reason.message : "재생을 시작하지 못했습니다.",
-    );
+    session.report(reason instanceof PlaybackError ? reason.message : "재생을 시작하지 못했습니다.");
   }
 }

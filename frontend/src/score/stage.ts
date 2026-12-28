@@ -32,6 +32,11 @@ export function barAt(bars: readonly TimedBar[], time: number): number {
   return Math.max(0, low - 1);
 }
 
+/** 구간 끝에 거의 닿은 순간은 돌아간 것으로 봅니다. 구간 밖의 마디가 한순간 비치지 않게 합니다. */
+export function settle(time: number, loop: Loop | null): number {
+  return loop && time >= loop.to - SAME_SEC ? loop.from : time;
+}
+
 export function loopBars(bars: readonly TimedBar[], loop: Loop | null): LoopBars | null {
   if (!loop) return null;
   const first = barAt(bars, loop.from);

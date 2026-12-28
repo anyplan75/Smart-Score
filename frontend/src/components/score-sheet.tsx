@@ -5,7 +5,7 @@ import { loadAlphaTab } from "@/score/alphatab";
 import { chooseFirst } from "@/score/pages";
 import { BAR_LIGHT, BEAT_BAR, PALETTES, type Palette } from "@/score/palette";
 import { HEAD_ROOM, type Layout, Sheet } from "@/score/sheet";
-import { barAt, blinkOn, type Focus, focusOf, loopBars, nextBar } from "@/score/stage";
+import { barAt, blinkOn, type Focus, focusOf, loopBars, nextBar, settle } from "@/score/stage";
 import type { BeatGrid } from "@/timing/beat-grid";
 import type { StemId, ScoreView } from "@/서버연결/types";
 import type { StageSettings } from "@/설정/device-settings";
@@ -16,6 +16,8 @@ const THICK = 10;
 const THIN = 4;
 const GUTTER = 64;
 const SLIDE_MS = 160;
+/** 옆으로 긴 악보에서 한 화면에 이만큼도 안 들어가면 거의 마디마다 넘어가므로 넘김은 예고하지 않습니다. */
+const NOTICE_BARS = 4;
 /** 흐린 마디를 덮는 진하기. 덮어도 음표를 알아볼 수 있어야 합니다. */
 const COVER: Record<Focus, number> = { bright: 0, next: 0.35, played: 0.6 };
 
@@ -63,7 +65,7 @@ export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: 
     if (!layout || !frame.current || !page.current || !cursor.current || !light.current) return;
     const { strip, systems, systemOfBar, paths, bars } = layout;
     const timed = layout.view.bars;
-    const position = engine.position();
+    const position = settle(engine.position(), engine.loop);
     const repeated = loopBars(timed, engine.loop);
     const playing = barAt(timed, position);
     const ahead = barAt(timed, grid.ahead(position, turnBeats, engine.loop));
@@ -76,19 +78,21 @@ export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: 
     const before = Math.min(first.current, spans.length - 1);
     first.current = chooseFirst(spans, size, before, unit(playing), unit(ahead));
     if (first.current !== before && ahead !== playing) turnedFor.current = ahead;
-    const near = Math.abs(first.current - before) <= (strip ? 8 : 1);
+    // 연주할 마디가 아직 화면에 없었다면 미끄러지는 동안 잘려 보이므로 바로 넘깁니다.
+    const visible = unit(playing) >= before && spans[unit(playing)].to - spans[before].from <= size;
+    const near = visible && Math.abs(first.current - before) <= (strip ? 8 : 1);
     const start = strip && first.current === 0 ? 0 : spans[first.current].from;
     if (first.current !== before) page.current.style.transitionDuration = near ? `${SLIDE_MS}ms` : "0ms";
     page.current.style.transform = strip ? `translateX(${-start}px)` : `translateY(${-start}px)`;
     page.current.dataset.first = String(first.current);
     page.current.dataset.playing = String(playing);
 
-    const x = paths[system].xAt(position) - (stage.bar ? THICK : THIN) / 2;
-    cursor.current.style.height = `${bottom - top - HEAD_ROOM}px`;
-    cursor.current.style.transform = `translate(${x}px, ${top + HEAD_ROOM}px)`;
-    light.current.style.width = `${bars[playing].to - bars[playing].from}px`;
-    light.current.style.height = `${bottom - top - HEAD_ROOM}px`;
-    light.current.style.transform = `translate(${bars[playing].from}px, ${top + HEAD_ROOM}px)`;
+    const y = top + HEAD_ROOM;
+    const x = paths[system].xAt(position);
+    const { from, to } = bars[playing];
+    // 크기를 바꾸면 악보까지 다시 칠하므로, 한 칸짜리 상자를 옮기고 늘리기만 합니다.
+    cursor.current.style.transform = `translate(${x}px, ${y}px) scaleY(${bottom - y})`;
+    light.current.style.transform = `translate(${from}px, ${y}px) scale(${to - from}, ${bottom - y})`;
 
     const key = `${playing}/${repeated?.first}/${repeated?.last}`;
     if (key !== focused.current) {
@@ -101,7 +105,8 @@ export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: 
     if (stage.notice && next !== null) {
       const right = spans[first.current].from + size;
       const turning = strip
-        ? bars[next].to > right || turnedFor.current === next
+        ? (bars[first.current + NOTICE_BARS - 1]?.to ?? 0) <= right &&
+          (bars[next].to > right || turnedFor.current === next)
         : systemOfBar[next] !== system;
       const section = layout.view.sections.find((item) => item.bar === next);
       if (repeated && playing === repeated.last) noticeRef.current = "A로";
@@ -162,58 +167,54 @@ export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: 
         <div
           ref={light}
           data-testid="bar-light"
-          className="pointer-events-none absolute top-0 left-0"
+          className="pointer-events-none absolute top-0 left-0 size-px origin-top-left will-change-transform"
           style={{ background: BAR_LIGHT }}
           hidden={!layout || !stage.bar}
         />
         <div
           ref={cursor}
           data-testid="score-cursor"
-          className="pointer-events-none absolute top-0 left-0 will-change-transform"
+          className="pointer-events-none absolute top-0 left-0 h-px origin-top-left will-change-transform"
           style={{
             width: stage.bar ? THICK : THIN,
+            marginLeft: (stage.bar ? THICK : THIN) / -2,
             background: stage.bar ? BEAT_BAR : "var(--color-solo)",
           }}
           hidden={!layout}
         />
-        <div ref={paper} data-testid="score-paper" className="relative" />
-        {layout?.covers.map(({ bar, x, y, width, height }, index) => (
-          <div
-            key={index}
-            data-bar={bar}
-            data-cover=""
-            className="pointer-events-none absolute opacity-0"
-            style={{ left: x, top: y, width, height, background: colors.stage }}
-          />
-        ))}
-        {layout?.sections.map(({ key, bar, x, y, text }) => (
-          <span
-            key={key}
-            data-bar={bar}
-            className="pointer-events-none absolute rounded bg-solo px-2 text-base leading-6 font-extrabold text-stage"
-            style={{ left: x, top: y }}
-          >
-            {text}
-          </span>
-        ))}
-        {layout?.chords.map(({ key, bar, x, y, text, carried }) => (
-          <span
-            key={key}
-            data-bar={bar}
-            data-testid="score-chord"
-            className="pointer-events-none absolute"
-            style={{ left: x, top: y }}
-          >
+        {/* 악보와 흐림을 다른 층에 두어, 마디가 바뀔 때 악보 그림을 다시 칠하지 않게 합니다. */}
+        <div ref={paper} data-testid="score-paper" className="relative will-change-transform" />
+        <div className="pointer-events-none absolute inset-0 will-change-transform">
+          {layout?.sections.map(({ key, x, y, text }) => (
             <span
-              className={`block leading-8 font-extrabold ${stage.contrast ? "text-3xl" : "text-2xl"} ${carried ? "opacity-55" : ""}`}
-              style={{ color: colors.chord }}
+              key={key}
+              className="absolute rounded bg-solo px-2 text-base leading-6 font-extrabold text-stage"
+              style={{ left: x, top: y }}
             >
               {text}
             </span>
-          </span>
-        ))}
-        <LoopMark ref={loopStart} name="A" />
-        <LoopMark ref={loopEnd} name="B" />
+          ))}
+          {layout?.chords.map(({ key, x, y, text, carried }) => (
+            <span key={key} data-testid="score-chord" className="absolute" style={{ left: x, top: y }}>
+              <span
+                className={`block leading-8 font-extrabold ${stage.contrast ? "text-3xl" : "text-2xl"} ${carried ? "opacity-55" : ""}`}
+                style={{ color: colors.chord }}
+              >
+                {text}
+              </span>
+            </span>
+          ))}
+          {layout?.covers.map(({ bar, x, y, width, height }, index) => (
+            <div
+              key={index}
+              data-cover={bar}
+              className="absolute opacity-0 will-change-[opacity]"
+              style={{ left: x, top: y, width, height, background: colors.stage }}
+            />
+          ))}
+          <LoopMark ref={loopStart} name="A" />
+          <LoopMark ref={loopEnd} name="B" />
+        </div>
       </div>
       {layout && gutter > 0 && (
         <div className="absolute inset-y-0 left-0" style={{ width: gutter, background: colors.stage }}>
@@ -231,7 +232,7 @@ export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: 
       <div
         ref={border}
         data-testid="notice-border"
-        className="pointer-events-none absolute inset-0 border-8 border-solo opacity-0"
+        className="pointer-events-none absolute inset-0 border-8 border-solo opacity-0 will-change-[opacity]"
       />
     </div>
   );
@@ -259,11 +260,10 @@ function gutterOf(layout: Layout | null): number {
   return layout && layout.view.parts.length > 1 ? GUTTER : 0;
 }
 
-/** 마디마다 덮개와 글자의 진하기를 바꿉니다. 마디가 바뀔 때만 부릅니다. */
+/** 마디마다 덮개의 진하기를 바꿉니다. 마디가 바뀔 때만 부릅니다. */
 function dim(page: HTMLElement, levels: Focus[] | null): void {
-  for (const item of page.querySelectorAll<HTMLElement>("[data-bar]")) {
-    const cover = levels ? COVER[levels[Number(item.dataset.bar)]] : 0;
-    item.style.opacity = String("cover" in item.dataset ? cover : 1 - cover);
+  for (const cover of page.querySelectorAll<HTMLElement>("[data-cover]")) {
+    cover.style.opacity = String(levels ? COVER[levels[Number(cover.dataset.cover)]] : 0);
   }
 }
 
@@ -284,9 +284,7 @@ function useLayout(
     loadAlphaTab()
       .then((module) => {
         if (closed || !paper.current || !frame.current) return;
-        sheet.current = new Sheet(module, paper.current, frame.current, setLayout, () =>
-          setFailed(true),
-        );
+        sheet.current = new Sheet(module, paper.current, frame.current, setLayout, () => setFailed(true));
         sheet.current.show(latest.current.view, latest.current.palette);
       })
       .catch(() => setFailed(true));

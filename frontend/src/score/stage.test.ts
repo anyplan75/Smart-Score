@@ -1,7 +1,7 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { barAt, blinkOn, focusOf, loopBars, nextBar } from "./stage.ts";
+import { barAt, blinkOn, focusOf, loopBars, nextBar, settle } from "./stage.ts";
 
 const bars = Array.from({ length: 6 }, (_, index) => ({ start_sec: index * 2, end_sec: index * 2 + 2 }));
 
@@ -10,6 +10,8 @@ test("되풀이 구간의 끝 시각은 다음 마디에 넣지 않는다", () =
   assert.deepEqual(loopBars(bars, { from: 2, to: 6 }), { first: 1, last: 2 });
   assert.equal(nextBar(2, 6, { first: 1, last: 2 }), 1);
   assert.equal(nextBar(5, 6, null), null);
+  assert.equal(settle(5.999, { from: 2, to: 6 }), 2);
+  assert.equal(settle(5.99, { from: 2, to: 6 }), 5.99);
 });
 
 test("지금 마디와 다음 두 마디만 또렷하다", () => {

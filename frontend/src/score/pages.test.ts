@@ -17,6 +17,7 @@ test("넘길 때 연주 중인 줄을 맨 위에 남긴다", () => {
 test("두 줄이 함께 들어가지 않으면 연주 중인 줄을 끝까지 남긴다", () => {
   assert.equal(chooseFirst(lines, 95, 0, 0, 1), 0);
   assert.equal(chooseFirst(lines, 95, 0, 1, 1), 1);
+  assert.equal(chooseFirst(lines, 200, 0, 1, 3), 1);
 });
 
 test("앞이나 뒤로 건너뛰면 그 줄을 보여 준다", () => {
