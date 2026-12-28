@@ -1,0 +1,77 @@
+// Copyright (c) 2026 anyplan75. All rights reserved.
+import type { Project, SongSummary, StemId } from "./types";
+
+const SERVER_URL = process.env.NEXT_PUBLIC_SCOREFORGE_API ?? "http://127.0.0.1:8710";
+const RECONNECT_MS = 2000;
+
+/** 화면에 그대로 보여 줄 수 있는 한국어 오류 */
+export class ServerError extends Error {}
+
+async function request(path: string, init?: RequestInit): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(`${SERVER_URL}${path}`, init);
+  } catch (error) {
+    if (init?.signal?.aborted) throw error;
+    throw new ServerError("서버에 연결할 수 없습니다.");
+  }
+  if (!response.ok) {
+    const body: { detail?: unknown } = await response.json().catch(() => ({}));
+    throw new ServerError(
+      typeof body.detail === "string" ? body.detail : `서버 오류가 났습니다. (${response.status})`,
+    );
+  }
+  return response;
+}
+
+export async function uploadSong(file: File): Promise<Project> {
+  const query = new URLSearchParams({ filename: file.name });
+  const response = await request(`/api/projects?${query}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: file,
+  });
+  return response.json();
+}
+
+export async function fetchProject(id: string, signal: AbortSignal): Promise<Project> {
+  const response = await request(`/api/projects/${id}`, { signal });
+  return response.json();
+}
+
+export async function fetchStem(
+  projectId: string,
+  stemId: StemId,
+  signal: AbortSignal,
+): Promise<ArrayBuffer> {
+  const response = await request(`/api/projects/${projectId}/stems/${stemId}`, { signal });
+  return response.arrayBuffer();
+}
+
+/** 진행률을 실시간으로 받습니다. 연결이 끊기면 다시 연결하고, 연결될 때마다 전체 상태를 받습니다. */
+export function watchSongs(
+  onSong: (song: SongSummary) => void,
+  onConnection: (connected: boolean) => void,
+): () => void {
+  let socket: WebSocket | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let closed = false;
+
+  const connect = () => {
+    socket = new WebSocket(`${SERVER_URL.replace(/^http/, "ws")}/ws/progress`);
+    socket.onopen = () => onConnection(true);
+    socket.onmessage = (event: MessageEvent<string>) => onSong(JSON.parse(event.data));
+    socket.onclose = () => {
+      if (closed) return;
+      onConnection(false);
+      timer = setTimeout(connect, RECONNECT_MS);
+    };
+  };
+  connect();
+
+  return () => {
+    closed = true;
+    clearTimeout(timer);
+    socket?.close();
+  };
+}
