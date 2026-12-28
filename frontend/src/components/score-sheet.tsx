@@ -37,12 +37,14 @@ interface Props {
   noticeRef: StageNotice;
   /** 화면에 맞춘 크기에 곱하는 배율 */
   zoom?: number;
+  /** 더 키울 수 없는 크기가 되었거나 풀렸을 때 */
+  onLargest?: (largest: boolean) => void;
   /** 악보 위에 겹쳐 악보와 함께 움직일 것 */
   children?: (layout: Layout) => ReactNode;
 }
 
 export function ScoreSheet(props: Props) {
-  const { view, grid, engine, turnBeats, stage, noticeRef, zoom = 1, children } = props;
+  const { view, grid, engine, turnBeats, stage, noticeRef, zoom = 1, onLargest, children } = props;
   const frame = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
@@ -61,6 +63,8 @@ export function ScoreSheet(props: Props) {
   const colors = PALETTES[palette];
   const { layout, failed } = useLayout(paper, frame, view, palette, zoom);
 
+  const largest = layout?.largest ?? false;
+  useEffect(() => onLargest?.(largest), [onLargest, largest]);
   useEffect(() => {
     // 새로 그린 마디에는 흐림을 다시 입혀야 합니다.
     focused.current = "";

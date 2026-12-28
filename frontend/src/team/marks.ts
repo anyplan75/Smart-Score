@@ -6,14 +6,14 @@ import { read, write } from "./database.ts";
 /**
  * 악보에 적은 개인 필기 하나. 이 기기에만 저장합니다.
  *
- * 화면 크기가 달라져 줄이 다시 나뉘어도 같은 음표 곁에 있도록 마디를 기준으로 적습니다.
+ * 화면 크기가 달라져 줄이 다시 나뉘어도 같은 음표 곁에 있도록 가장 가까운 음을 기준으로 적습니다.
  */
 interface Anchored {
   id: string;
-  /** 필기가 있는 마디의 시작 시각(초) */
+  /** 가장 가까운 음의 시각(초) */
   time: number;
-  /** 마디 안의 가로 위치(0~1) */
-  across: number;
+  /** 그 음에서 오른쪽으로 떨어진 거리. 확대하지 않았을 때의 픽셀 */
+  right: number;
   /** 줄 맨 위에서 내려온 거리. 확대하지 않았을 때의 픽셀 */
   down: number;
 }
@@ -44,27 +44,27 @@ function newId(): string {
 
 /** 화면의 한 점이 악보의 어디인지. 줄 사이의 빈 곳이면 가까운 줄로 봅니다. */
 function anchorAt(layout: Layout, { x, y }: Point): Omit<Anchored, "id"> {
-  const { systems, systemOfBar, bars, view, scale } = layout;
+  const { systems, systemOfBar, bars, paths, view, scale } = layout;
   const line = systems.findIndex((system) => y < system.to);
   const system = line < 0 ? systems.length - 1 : line;
   const candidates = view.bars.map((_, bar) => bar).filter((bar) => systemOfBar[bar] === system);
   const bar = candidates.find((index) => x < bars[index].to) ?? candidates[candidates.length - 1];
-  const { from, to } = bars[bar];
+  const { start_sec, end_sec } = view.bars[bar];
+  const time = paths[system].nearest(x, start_sec, end_sec) ?? start_sec;
   return {
-    time: view.bars[bar].start_sec,
-    across: (x - from) / (to - from),
+    time,
+    right: round((x - paths[system].xAt(time)) / scale),
     down: round((y - systems[system].from) / scale),
   };
 }
 
 /** 저장한 필기를 지금 화면의 어디에 그릴지 */
 export function placeOf(layout: Layout, mark: Anchored): Point {
-  const { systems, systemOfBar, bars, view, scale } = layout;
-  const bar = barAt(view.bars, mark.time);
-  const { from, to } = bars[bar];
+  const { systems, systemOfBar, paths, view, scale } = layout;
+  const system = systemOfBar[barAt(view.bars, mark.time)];
   return {
-    x: from + mark.across * (to - from),
-    y: systems[systemOfBar[bar]].from + mark.down * scale,
+    x: paths[system].xAt(mark.time) + mark.right * scale,
+    y: systems[system].from + mark.down * scale,
   };
 }
 

@@ -176,7 +176,7 @@ export class Sheet {
     const fitted = Math.min(LARGEST_SCALE, Math.max(smallest, wanted)) * this.zoom;
     // 직접 키우더라도 연주하는 한 줄은 위아래가 잘리지 않아야 합니다.
     const limit = this.strip ? wanted : (display.scale * (this.frame.clientHeight - HEAD_ROOM)) / tallest;
-    this.largest = this.zoom > 1 && fitted >= limit;
+    this.largest = fitted >= limit;
     const scale = Math.floor(Math.min(fitted, Math.max(limit, smallest)) * 20) / 20;
     if (Math.abs(scale - display.scale) < 0.049) return false;
     // 크기를 바꾸면 줄 나눔이 달라져 높이도 조금 변하므로, 커지는 쪽은 여유가 있을 때만 바꿉니다.

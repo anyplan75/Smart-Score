@@ -1,5 +1,5 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
-import { type PointerEvent, useRef, useState } from "react";
+import { type MouseEvent, type PointerEvent, useRef, useState } from "react";
 import type { Layout } from "@/score/sheet";
 import { type Mark, memoOf, pathOf, placeOf, type Point, strokeOf, touches } from "@/team/marks";
 
@@ -28,7 +28,7 @@ export function NoteLayer({ layout, marks, tool, onChange }: Props) {
   const right = Math.max(...layout.bars.map((bar) => bar.to));
   const bottom = layout.systems[layout.systems.length - 1].to;
 
-  const pointOf = (event: PointerEvent): Point => {
+  const pointOf = (event: MouseEvent): Point => {
     const box = layer.current?.getBoundingClientRect();
     return { x: event.clientX - (box?.left ?? 0), y: event.clientY - (box?.top ?? 0) };
   };
@@ -43,12 +43,8 @@ export function NoteLayer({ layout, marks, tool, onChange }: Props) {
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (!event.isPrimary) return;
+    if (!event.isPrimary || tool === "memo") return;
     const point = pointOf(event);
-    if (tool === "memo") {
-      setWriting(point);
-      return;
-    }
     event.currentTarget.setPointerCapture(event.pointerId);
     page.current = layer.current?.parentElement?.dataset.first;
     if (tool === "eraser") erase(point);
@@ -76,7 +72,11 @@ export function NoteLayer({ layout, marks, tool, onChange }: Props) {
       // 옆으로 긴 악보는 화면보다 넓으므로 악보 끝까지 덮습니다.
       style={{ width: right, height: bottom }}
       // 필기하는 동안에는 악보를 눌러 옮기지 않습니다.
-      onClick={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        // 누르는 때에 입력 칸을 열면 뒤따르는 마우스 신호가 초점을 빼앗아 바로 닫힙니다.
+        if (tool === "memo") setWriting(pointOf(event));
+      }}
       onPointerDown={tool ? onPointerDown : undefined}
       onPointerMove={tool ? onPointerMove : undefined}
       onPointerUp={finish}
@@ -132,6 +132,7 @@ export function NoteLayer({ layout, marks, tool, onChange }: Props) {
           aria-label="메모"
           maxLength={60}
           onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
             if (event.key === "Escape") setWriting(null);

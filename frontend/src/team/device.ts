@@ -42,11 +42,15 @@ export function tokenFromAddress(): string | null {
   return location.hash.length > 1 ? location.hash.slice(1) : null;
 }
 
+/** 글꼴처럼 화면을 연 뒤에 늦게 받는 파일까지 목록에 들도록 기다리는 시간 */
+const LATE_FILES_MS = 5000;
+
 /** 화면 파일을 저장해 끊긴 채로도 새로고침되게 합니다. HTTPS가 아니면 브라우저가 막습니다. */
 export function keepPageOffline(): void {
   if (!("serviceWorker" in navigator)) return;
   void navigator.serviceWorker
     .register("/sw.js", { scope: "/team" })
+    .then(() => new Promise((resolve) => setTimeout(resolve, LATE_FILES_MS)))
     .then(() => navigator.serviceWorker.ready)
     .then((registration) => {
       const seen = performance.getEntriesByType("resource").map((entry) => entry.name);

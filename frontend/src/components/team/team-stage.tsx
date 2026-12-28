@@ -61,6 +61,7 @@ export function TeamStage({ joined, lead, onPart }: Props) {
   const [practice, setPractice] = useState<PracticePlayer | null>(null);
   const [menu, setMenu] = useState(() => innerHeight >= LOW_SCREEN);
   const [panel, setPanel] = useState<"score" | "pedal" | null>(null);
+  const [largest, setLargest] = useState(false);
   const [tool, setTool] = useState<Tool | null>(null);
   const [awake, setAwake] = useState<boolean | null>(null);
   const noticeRef = useRef<string | null>(null);
@@ -156,7 +157,11 @@ export function TeamStage({ joined, lead, onPart }: Props) {
           <Button aria-label="악보 작게" disabled={size <= 0} onClick={() => resize(size - 1)}>
             축소
           </Button>
-          <Button aria-label="악보 크게" disabled={size >= ZOOMS.length - 1} onClick={() => resize(size + 1)}>
+          <Button
+            aria-label="악보 크게"
+            disabled={largest || size >= ZOOMS.length - 1}
+            onClick={() => resize(size + 1)}
+          >
             확대
           </Button>
           {TOOLS.map(([id, name]) => (
@@ -242,6 +247,7 @@ export function TeamStage({ joined, lead, onPart }: Props) {
             stage={settings.stage}
             noticeRef={noticeRef}
             zoom={settings.zoom}
+            onLargest={setLargest}
           >
             {(layout) => (
               <NoteLayer
