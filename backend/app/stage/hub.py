@@ -13,9 +13,19 @@ from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
+from ..smart_cue.link import CueLink
 from ..storage import ProjectNotFound, ProjectStore
 from . import clock
-from .session import HOST, Command, Message, Part, Report, SessionError, StageSession
+from .session import (
+    HOST,
+    Command,
+    Message,
+    Part,
+    Report,
+    SessionError,
+    StageSession,
+    Transport,
+)
 from .setlist import Setlist, SetlistStore
 from .songs import SongCard, card_of
 
@@ -126,9 +136,11 @@ class Connection:
 
 
 class StageHub:
-    def __init__(self, store: ProjectStore, setlists: SetlistStore) -> None:
+    def __init__(self, store: ProjectStore, setlists: SetlistStore, cue: CueLink) -> None:
         self._store = store
         self._setlists = setlists
+        self._cue = cue
+        cue.on_status = self.announce
         self.session: StageSession | None = None
         self.setlist = setlists.load()
         self.songs: dict[str, SongCard] = {}
@@ -171,11 +183,16 @@ class StageHub:
 
     def song_changed(self, song_id: str) -> None:
         """다른 스레드에서 불러도 됩니다."""
-        if self._loop and self.session and song_id in self.songs:
-            self._loop.call_soon_threadsafe(self._start, self._refresh_song)
+        if self._loop:
+            self._loop.call_soon_threadsafe(self._renew_song, song_id)
 
     def bind_loop(self) -> None:
         self._loop = asyncio.get_running_loop()
+
+    def _renew_song(self, song_id: str) -> None:
+        self._cue.song_changed(song_id)
+        if self.session and song_id in self.songs:
+            self._start(self._refresh_song)
 
     async def _refresh_song(self) -> None:
         await self._read_songs()
@@ -215,6 +232,7 @@ class StageHub:
             if self._host is not connection:
                 return
             self._host = None
+            self._cue.silence()
             if self.session:
                 self.session.host_left()
                 self._send_transport()
@@ -290,6 +308,9 @@ class StageHub:
 
     async def _on_host_message(self, message: BaseModel) -> None:
         session = self.session
+        if isinstance(message, ReportMessage):
+            # 스마트 큐는 합주 세션이 없어도 소리를 따라갑니다.
+            self._cue.follow(Transport(**message.model_dump(exclude={"type", "answers"})))
         if session is None:
             return
         if isinstance(message, ReportMessage):
@@ -371,7 +392,7 @@ class StageHub:
             "songs": {song_id: card.model_dump() for song_id, card in self.songs.items()},
         }
         if viewer == HOST:
-            body |= self._host_state
+            body |= {**self._host_state, "cue": self._cue.status.model_dump()}
         if session is not None:
             body |= {
                 "you": viewer,
