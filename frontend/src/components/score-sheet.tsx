@@ -16,6 +16,8 @@ const THICK = 10;
 const THIN = 4;
 const GUTTER = 64;
 const SLIDE_MS = 160;
+/** 막대를 옮기는 애니메이션의 길이. 1ms가 1px이고, 어떤 악보보다 깁니다. */
+const TRACK = 1_000_000;
 /** 옆으로 긴 악보에서 한 화면에 이만큼도 안 들어가면 거의 마디마다 넘어가므로 넘김은 예고하지 않습니다. */
 const NOTICE_BARS = 4;
 /** 흐린 마디를 덮는 진하기. 덮어도 음표를 알아볼 수 있어야 합니다. */
@@ -38,6 +40,7 @@ export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: 
   const page = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
   const cursor = useRef<HTMLDivElement>(null);
+  const slider = useRef<Animation | null>(null);
   const light = useRef<HTMLDivElement>(null);
   const border = useRef<HTMLDivElement>(null);
   const loopStart = useRef<HTMLDivElement>(null);
@@ -60,6 +63,18 @@ export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: 
     },
     [noticeRef],
   );
+
+  useEffect(() => {
+    // 멈춰 둔 애니메이션의 시각을 바꿔 막대를 옮깁니다. 위치를 바로 적으면 브라우저가 화면마다
+    // 악보의 층을 다시 나눠 느린 기기에서 끊깁니다.
+    const animation = cursor.current?.animate(
+      [{ transform: "translateX(0)" }, { transform: `translateX(${TRACK}px)` }],
+      { duration: TRACK, fill: "both" },
+    );
+    animation?.pause();
+    slider.current = animation ?? null;
+    return () => animation?.cancel();
+  }, []);
 
   useFrame(() => {
     if (!layout || !frame.current || !page.current || !cursor.current || !light.current) return;
@@ -90,8 +105,10 @@ export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: 
     const y = top + HEAD_ROOM;
     const x = paths[system].xAt(position);
     const { from, to } = bars[playing];
+    if (slider.current) slider.current.currentTime = x;
+    cursor.current.style.top = `${y}px`;
+    cursor.current.style.height = `${bottom - y}px`;
     // 크기를 바꾸면 악보까지 다시 칠하므로, 한 칸짜리 상자를 옮기고 늘리기만 합니다.
-    cursor.current.style.transform = `translate(${x}px, ${y}px) scaleY(${bottom - y})`;
     light.current.style.transform = `translate(${from}px, ${y}px) scale(${to - from}, ${bottom - y})`;
 
     const key = `${playing}/${repeated?.first}/${repeated?.last}`;
@@ -176,7 +193,7 @@ export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: 
           <div
             ref={cursor}
             data-testid="score-cursor"
-            className="pointer-events-none absolute top-0 left-0 h-px origin-top-left will-change-transform"
+            className="pointer-events-none absolute left-0 will-change-transform"
             style={{
               width: stage.bar ? THICK : THIN,
               marginLeft: (stage.bar ? THICK : THIN) / -2,
