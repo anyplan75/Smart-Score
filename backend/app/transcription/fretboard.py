@@ -6,7 +6,8 @@ from __future__ import annotations
 import itertools
 from dataclasses import dataclass
 
-from .notes import Note, group_onsets
+from ..schema import PerformedNote
+from .notes import Note, Technique, group_onsets
 
 
 @dataclass(frozen=True)
@@ -90,6 +91,33 @@ def assign_positions(notes: list[Note], board: Fretboard) -> list[Note]:
     _drop_broken_links(placed)
     _stop_reused_strings(placed)
     return placed
+
+
+def refinger(notes: list[PerformedNote], board: Fretboard) -> list[PerformedNote]:
+    """이조나 카포로 바뀐 음의 운지를 다시 고릅니다. 칠 수 없는 음은 줄과 프렛을 비워 둡니다."""
+    working = [
+        Note(
+            start=note.start_sec,
+            end=note.end_sec,
+            pitch=note.pitch,
+            velocity=note.velocity,
+            techniques=[
+                Technique(item.kind, item.start_sec, item.end_sec, item.confidence, item.semitones)
+                for item in note.techniques
+            ],
+            link=note.link,
+        )
+        for note in notes
+    ]
+    assign_positions(working, board)
+    result = []
+    for note, placed in zip(notes, working, strict=True):
+        change: dict[str, object] = {"string": placed.string, "fret": placed.fret}
+        if note.link and (placed.link is None or placed.string is None):
+            change["link"] = None
+            change["techniques"] = [item for item in note.techniques if item.kind != note.link]
+        result.append(note.model_copy(update=change))
+    return result
 
 
 def _playable(group: list[Note], board: Fretboard) -> tuple[list[Note], list[_Grip]]:

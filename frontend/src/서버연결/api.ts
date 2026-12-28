@@ -1,5 +1,5 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
-import type { Project, SongSummary, StemId } from "./types";
+import type { Edits, Project, ScoreView, SongSummary, StemId, TuningName } from "./types";
 
 const SERVER_URL = process.env.NEXT_PUBLIC_SCOREFORGE_API ?? "http://127.0.0.1:8710";
 const RECONNECT_MS = 2000;
@@ -34,18 +34,60 @@ export async function uploadSong(file: File): Promise<Project> {
   return response.json();
 }
 
-export async function fetchProject(id: string, signal: AbortSignal): Promise<Project> {
+export async function fetchProject(id: string, signal?: AbortSignal): Promise<Project> {
   const response = await request(`/api/projects/${id}`, { signal });
   return response.json();
 }
 
+/** 분리한 원곡 소리. 키를 바꾸면 길이는 그대로 두고 음높이만 옮긴 소리를 받습니다. */
 export async function fetchStem(
+  projectId: string,
+  stemId: StemId,
+  transpose: number,
+  signal: AbortSignal,
+): Promise<ArrayBuffer> {
+  const response = await request(
+    `/api/projects/${projectId}/stems/${stemId}?transpose=${transpose}`,
+    { signal },
+  );
+  return response.arrayBuffer();
+}
+
+/** 음표를 원곡과 같은 길이로 연주한 소리 */
+export async function fetchMidiSound(
   projectId: string,
   stemId: StemId,
   signal: AbortSignal,
 ): Promise<ArrayBuffer> {
-  const response = await request(`/api/projects/${projectId}/stems/${stemId}`, { signal });
+  const response = await request(`/api/projects/${projectId}/midi-sound/${stemId}`, { signal });
   return response.arrayBuffer();
+}
+
+export async function fetchVoice(word: string, fast: boolean): Promise<ArrayBuffer> {
+  const speed = fast ? "fast" : "normal";
+  const response = await request(`/api/voice/${encodeURIComponent(word)}?speed=${speed}`);
+  return response.arrayBuffer();
+}
+
+export async function fetchScore(
+  projectId: string,
+  stemId: StemId,
+  capo: number,
+  tuning: TuningName,
+  signal: AbortSignal,
+): Promise<ScoreView> {
+  const query = new URLSearchParams({ stem: stemId, capo: String(capo), tuning });
+  const response = await request(`/api/projects/${projectId}/score?${query}`, { signal });
+  return response.json();
+}
+
+export async function saveEdits(projectId: string, edits: Edits): Promise<Project> {
+  const response = await request(`/api/projects/${projectId}/edits`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(edits),
+  });
+  return response.json();
 }
 
 export async function fetchExport(projectId: string, fileId: string): Promise<Blob> {
@@ -53,8 +95,12 @@ export async function fetchExport(projectId: string, fileId: string): Promise<Bl
   return response.blob();
 }
 
-export async function startTranscription(projectId: string): Promise<void> {
-  await request(`/api/projects/${projectId}/transcription`, { method: "POST" });
+/** notes는 음표부터 다시 찾고, files는 고친 내용으로 파일만 다시 만듭니다. */
+export async function startTranscription(
+  projectId: string,
+  task: "notes" | "files",
+): Promise<void> {
+  await request(`/api/projects/${projectId}/transcription?task=${task}`, { method: "POST" });
 }
 
 /** 진행률을 실시간으로 받습니다. 연결이 끊기면 다시 연결하고, 연결될 때마다 전체 상태를 받습니다. */

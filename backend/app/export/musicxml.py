@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import re
 import xml.etree.ElementTree as ET
 from fractions import Fraction
 from pathlib import Path
@@ -31,15 +30,31 @@ from music21 import (
     tie,
 )
 
-from ..schema import STEM_NAMES, Chord, MusicalKey, Performance, PerformedNote, StemId
+from ..drum_map import DRUM_NAMES
+from ..harmony import CHORD_KINDS, NO_CHORD, split_chord
+from ..schema import (
+    STEM_NAMES,
+    Chord,
+    MusicalKey,
+    Performance,
+    PerformedNote,
+    SongFormMarker,
+    StemId,
+)
 from ..timeline import Timeline
-from ..transcription.drums import DRUM_NAMES
 from ..transcription.fretboard import BASS, GUITAR, Fretboard
-from .layout import Bar, Span, Symbol, write_bars
+from .layout import (
+    Bar,
+    Span,
+    Staff,
+    Symbol,
+    chord_place,
+    section_bar,
+    split_staves,
+    write_staff,
+)
 from .midi import PROGRAMS
-from .spelling import key_fifths, note_name
-
-_NO_CHORD = "N.C."
+from .spelling import key_fifths, note_name, unplayable_text
 
 # GM 드럼 번호마다 오선에서의 자리와 머리 모양
 _DRUM_PLACES = {
@@ -54,8 +69,14 @@ _DRUM_PLACES = {
     49: ("A", 5, "x"),
     51: ("F", 5, "x"),
 }
-# 음역이 이 두 음을 모두 넘으면 높은음자리와 낮은음자리에 나누어 적습니다.
-_LOW, _MIDDLE_C, _HIGH = 48, 60, 72
+_CLEFS = {
+    "treble": clef.TrebleClef,
+    "bass": clef.BassClef,
+    "treble8vb": clef.Treble8vbClef,
+    "bass8vb": clef.Bass8vbClef,
+    "tab": clef.TabClef,
+    "percussion": clef.PercussionClef,
+}
 _LINK_WORDS = {"hammer_on": "H", "pull_off": "P"}
 _BOARDS: dict[StemId, Fretboard] = {"guitar": GUITAR, "bass": BASS}
 
@@ -68,6 +89,7 @@ def write_musicxml(
     span: Span,
     signature_key: MusicalKey | None,
     chords: list[Chord],
+    sections: list[SongFormMarker],
 ) -> None:
     writer = _ScoreWriter(timeline, span, signature_key)
     score = stream.Score()
@@ -77,6 +99,7 @@ def write_musicxml(
         staves = writer.staves(performance)
         if top:
             writer.add_chords(staves[0], chords)
+            writer.add_sections(staves[0], sections)
             writer.add_tempo(staves[0])
             top = False
         for staff in staves:
@@ -98,68 +121,33 @@ class _ScoreWriter:
         self._fifths = key_fifths(signature_key)
 
     def staves(self, performance: Performance) -> list[stream.Part]:
-        stem_id = performance.stem_id
-        notes = performance.notes
-        if stem_id == "piano":
-            right = [item for item in notes if item.hand != "left"]
-            left = [item for item in notes if item.hand == "left"]
-            return [
-                self._staff(stem_id, right, clef.TrebleClef(), "right"),
-                self._staff(stem_id, left, clef.BassClef(), "left"),
-            ]
-        if stem_id == "guitar":
-            return [
-                self._staff(stem_id, notes, clef.Treble8vbClef(), "staff"),
-                self._staff(stem_id, notes, clef.TabClef(), "tab"),
-            ]
-        if stem_id == "bass":
-            return [
-                self._staff(stem_id, notes, clef.Bass8vbClef(), "staff"),
-                self._staff(stem_id, notes, clef.TabClef(), "tab"),
-            ]
-        if stem_id == "drums":
-            return [self._staff(stem_id, notes, clef.PercussionClef(), "drums")]
-        pitches = sorted(item.pitch for item in notes)
-        if stem_id == "other" and pitches[0] < _LOW and pitches[-1] > _HIGH:
-            high = [item for item in notes if item.pitch >= _MIDDLE_C]
-            low = [item for item in notes if item.pitch < _MIDDLE_C]
-            return [
-                self._staff(stem_id, high, clef.TrebleClef(), "right"),
-                self._staff(stem_id, low, clef.BassClef(), "left"),
-            ]
-        is_low = pitches[len(notes) // 2] < _MIDDLE_C - 3
-        return [
-            self._staff(stem_id, notes, clef.BassClef() if is_low else clef.TrebleClef(), "staff")
-        ]
+        return [self._staff(performance, staff) for staff in split_staves(performance)]
 
-    def _staff(
-        self, stem_id: StemId, notes: list[PerformedNote], sign: clef.Clef, kind: str
-    ) -> stream.Part:
-        single = kind == "staff" and stem_id not in ("guitar", "bass") or kind == "drums"
+    def _staff(self, performance: Performance, staff: Staff) -> stream.Part:
+        stem_id, kind = performance.stem_id, staff.kind
+        single = kind == "drums" or kind == "staff" and stem_id not in _BOARDS
         part = (stream.Part if single else stream.PartStaff)(id=f"{stem_id}-{kind}")
         part.partName = STEM_NAMES[stem_id]
         sound = instrument.Instrument(instrumentName=STEM_NAMES[stem_id])
         sound.midiProgram = PROGRAMS.get(stem_id, 0)
         part.insert(0, sound)
-        bars = write_bars(
-            notes,
-            self._timeline,
-            self._span,
-            one_voice=stem_id in ("bass", "vocals"),
-            percussive=stem_id == "drums",
-        )
-        signature = self._timeline.signature
-        joined = _Joiner(part, notes, tab=kind == "tab")
+        bars = write_staff(performance, staff, self._timeline, self._span)
+        joined = _Joiner(part, staff.notes, self._fifths, tab=kind == "tab")
+        shown = None
         for index, symbols in enumerate(bars):
+            signature = self._timeline.signature(self._span.first + index)
             measure = stream.Measure(number=index + 1)
             if index == 0:
-                measure.insert(0, sign)
+                measure.insert(0, _CLEFS[staff.clef]())
                 if kind != "drums":
                     measure.insert(0, key.KeySignature(self._fifths))
+            if signature != shown:
                 measure.insert(
                     0, meter.TimeSignature(f"{signature.numerator}/{signature.denominator}")
                 )
-            for item in self._write_bar(symbols, kind, joined):
+                shown = signature
+            length = self._timeline.bar_length(self._span.first + index)
+            for item in self._write_bar(symbols, length, kind, joined):
                 measure.insert(item[0], item[1])
             if index == len(bars) - 1:
                 measure.rightBarline = bar.Barline("final")
@@ -172,9 +160,9 @@ class _ScoreWriter:
                 measure.makeBeams(inPlace=True)
         return part
 
-    def _write_bar(self, symbols: Bar, kind: str, joined: _Joiner) -> list[tuple]:
+    def _write_bar(self, symbols: Bar, length: Fraction, kind: str, joined: _Joiner) -> list[tuple]:
         if len(symbols) == 1 and not symbols[0].notes or not any(s.notes for s in symbols):
-            rest = note.Rest(quarterLength=self._timeline.bar)
+            rest = note.Rest(quarterLength=length)
             rest.fullMeasure = True
             return [(0, rest)]
         written = []
@@ -190,7 +178,13 @@ class _ScoreWriter:
         length = _duration(symbol)
         if not symbol.notes:
             return note.Rest(duration=length)
-        items = [self._note(item, kind) for item in symbol.notes]
+        items = [
+            self._note(item, kind)
+            for item in symbol.notes
+            if kind != "tab" or item.fret is not None
+        ]
+        if not items:
+            return note.Rest(duration=length)
         if len(items) == 1:
             element = items[0]
         elif kind == "drums":
@@ -219,8 +213,7 @@ class _ScoreWriter:
         written = note.Note(pitch.Pitch(name.replace("b", "-"), octave=octave))
         if item.technique("ghost"):
             written.noteheadParenthesis = True
-        if kind == "tab":
-            assert item.string is not None and item.fret is not None
+        if kind == "tab" and item.string is not None and item.fret is not None:
             written.articulations = [
                 articulations.StringIndication(item.string + 1),
                 articulations.FretIndication(item.fret),
@@ -231,28 +224,33 @@ class _ScoreWriter:
         measures = list(staff.getElementsByClass(stream.Measure))
         taken: dict[tuple[int, Fraction], harmony.Harmony] = {}
         for item in chords:
-            quarter = self._timeline.quarter_at(item.start_sec) - float(
-                self._span.first * self._timeline.bar
-            )
-            beat = max(0, round(quarter / float(self._timeline.beat))) * self._timeline.beat
-            index = int(beat // self._timeline.bar)
+            index, offset = chord_place(item, self._timeline, self._span)
             if index < len(measures):
-                taken[index, beat % self._timeline.bar] = _harmony(item.symbol)
+                taken[index, offset] = _harmony(item.symbol)
         for (index, offset), symbol in taken.items():
             measures[index].insert(offset, symbol)
 
+    def add_sections(self, staff: stream.Part, sections: list[SongFormMarker]) -> None:
+        measures = list(staff.getElementsByClass(stream.Measure))
+        for marker in sections:
+            mark = expressions.RehearsalMark(marker.label)
+            measures[section_bar(marker, self._timeline, self._span)].insert(0, mark)
+
     def add_tempo(self, staff: stream.Part) -> None:
-        beats = float(self._timeline.bar)
-        seconds = self._timeline.time_at(beats * 4) - self._timeline.time_at(0)
-        mark = tempo.MetronomeMark(number=round(60 * beats * 4 / seconds))
+        quarters = float(self._timeline.bar_start(4))
+        seconds = self._timeline.time_at(quarters) - self._timeline.time_at(0)
+        mark = tempo.MetronomeMark(number=round(60 * quarters / seconds))
         staff.getElementsByClass(stream.Measure).first().insert(0, mark)
 
 
 class _Joiner:
     """슬라이드, 해머온, 풀오프처럼 두 음에 걸치는 표시와 타브의 주법 표시를 붙입니다."""
 
-    def __init__(self, part: stream.Part, notes: list[PerformedNote], tab: bool) -> None:
+    def __init__(
+        self, part: stream.Part, notes: list[PerformedNote], fifths: int, tab: bool
+    ) -> None:
         self._part = part
+        self._fifths = fifths
         self._tab = tab
         self._before: dict[int, int] = {}
         latest: dict[int | None, int] = {}
@@ -265,10 +263,17 @@ class _Joiner:
 
     def add(self, symbol: Symbol, element: note.GeneralNote) -> list[str]:
         """음표에 표시를 붙이고, 음표 위에 적을 글자를 돌려줍니다."""
+        words: list[str] = []
+        missing = unplayable_text(symbol.notes, self._fifths)
+        if self._tab and missing and not symbol.from_previous:
+            words.append(missing)
+        if element.isRest:
+            return words
         parts = element.notes if isinstance(element, chord.Chord) else (element,)
         by_pitch = {part.pitch.midi: part for part in parts}
-        words: list[str] = []
         for item in symbol.notes:
+            if item.pitch not in by_pitch:
+                continue
             if not symbol.from_previous:
                 self._link(item, element)
                 if self._tab:
@@ -332,13 +337,16 @@ def _duration(symbol: Symbol) -> duration.Duration:
 
 
 def _harmony(symbol: str) -> harmony.Harmony:
-    if symbol == _NO_CHORD:
-        return harmony.NoChord(_NO_CHORD)
-    match = re.fullmatch(r"([A-G])([#b]?)(.*)", symbol)
-    if match is None:
-        raise ValueError(f"읽을 수 없는 코드입니다: {symbol}")
-    root = match[1] + match[2].replace("b", "-")
-    return harmony.ChordSymbol(root + match[3])
+    parts = split_chord(symbol)
+    if parts is None:
+        return harmony.NoChord(NO_CHORD)
+    root, kind, bass = parts
+    return harmony.ChordSymbol(
+        root=root.replace("b", "-"),
+        bass=(bass or root).replace("b", "-"),
+        kind=CHORD_KINDS[kind],
+        kindStr=kind,
+    )
 
 
 def _show_accidentals(part: stream.Part, fifths: int) -> None:

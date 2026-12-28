@@ -26,6 +26,7 @@ from app.schema import (
     Performance,
     PerformedNote,
     Project,
+    SongFormMarker,
     TimeSignature,
 )
 from app.transcription.fretboard import GUITAR
@@ -111,6 +112,10 @@ def build(title: str = "우리 노래", per_bar: int = 4, unit: int = 4) -> Proj
             Chord(start_sec=at(0), end_sec=at(4), symbol="C"),
             Chord(start_sec=at(4), end_sec=at(8), symbol="F#m"),
         ],
+        song_form=[
+            SongFormMarker(id="a", time_sec=at(0), label="Intro"),
+            SongFormMarker(id="b", time_sec=at(per_bar), label="Chorus"),
+        ],
         performances=[
             Performance(stem_id="vocals", empty_reason="악기 소리가 없음"),
             Performance(stem_id="drums", notes=drums),
@@ -179,6 +184,8 @@ def test_guitar_pro_file(exported) -> None:
     song = guitarpro.parse(str(folder / files["gp5"].path), encoding="utf-8")
     assert song.title == project.title
     assert [track.name for track in song.tracks] == ["드럼", "베이스", "기타"]
+    marks = [header.marker.title if header.marker else None for header in song.measureHeaders]
+    assert marks == ["Intro", "Chorus"]
     track = song.tracks[2]
     assert [string.value for string in track.strings] == list(GUITAR.strings)
     notes = [
@@ -217,6 +224,8 @@ def test_musicxml_file(exported) -> None:
     assert guitar == [item.pitch for item in project.performances[3].notes]
     chords = [item.figure for item in score.recurse().getElementsByClass("ChordSymbol")]
     assert chords == ["C", "F#m"]
+    marks = score.recurse().getElementsByClass("RehearsalMark")
+    assert [(item.measureNumber, item.content) for item in marks] == [(1, "Intro"), (2, "Chorus")]
     text = path.read_text(encoding="utf-8")
     for mark in ("<bend-alter>2</bend-alter>", "P.M.", "vib.", "<midi-unpitched>37<", "<slide"):
         assert mark in text

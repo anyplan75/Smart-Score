@@ -1,13 +1,15 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import { useRef } from "react";
-import type { MixerEngine } from "@/audio/engine";
+import type { BandEngine } from "@/audio/engine";
+import type { BeatGrid } from "@/timing/beat-grid";
 import type { Project } from "@/서버연결/types";
 import { formatTime, indexAt } from "./format";
 import { useFrame } from "./use-frame";
 
 interface Props {
   project: Project;
-  engine: MixerEngine;
+  grid: BeatGrid;
+  engine: BandEngine;
   playing: boolean;
   onPlay: () => void;
   exporting: boolean;
@@ -17,9 +19,10 @@ interface Props {
 const MODES = { major: "장조", minor: "단조" };
 
 export function TransportBar(props: Props) {
-  const { project, engine, playing, onPlay, exporting, onExport } = props;
+  const { project, grid, engine, playing, onPlay, exporting, onExport } = props;
   const time = useRef<HTMLSpanElement>(null);
   const bpm = useRef<HTMLSpanElement>(null);
+  const meter = useRef<HTMLSpanElement>(null);
   const chord = useRef<HTMLSpanElement>(null);
   const nextChord = useRef<HTMLSpanElement>(null);
   const { analysis, tempo_map: tempoMap, chords } = project;
@@ -30,6 +33,8 @@ export function TransportBar(props: Props) {
     const chordIndex = indexAt(chords, (item) => item.start_sec, position);
     setText(time.current, formatTime(position));
     setText(bpm.current, tempo ? tempo.bpm.toFixed(1) : "-");
+    const { numerator, denominator } = grid.meterAt(position);
+    setText(meter.current, `${numerator}/${denominator}`);
     setText(chord.current, chords[chordIndex]?.symbol ?? "-");
     setText(nextChord.current, chords[chordIndex + 1]?.symbol ?? "-");
   });
@@ -39,20 +44,20 @@ export function TransportBar(props: Props) {
       <button
         type="button"
         onClick={() => engine.seek(0)}
-        className="h-16 rounded-xl bg-raised px-5 text-lg font-bold"
+        className="h-16 shrink-0 rounded-xl bg-raised px-5 text-lg font-bold"
       >
         처음으로
       </button>
       <button
         type="button"
         onClick={() => (playing ? engine.pause() : onPlay())}
-        className={`h-16 w-36 rounded-xl text-xl font-extrabold text-stage ${playing ? "bg-solo" : "bg-play"}`}
+        className={`h-16 w-28 shrink-0 rounded-xl xl:w-36 text-xl font-extrabold text-stage ${playing ? "bg-solo" : "bg-play"}`}
       >
         {playing ? "일시정지" : "재생"}
       </button>
-      <div className="min-w-0 flex-1 px-3">
+      <div className="min-w-0 flex-1 xl:px-3">
         <h1 className="truncate text-lg font-bold">{project.title}</h1>
-        <p className="text-2xl font-bold tabular-nums">
+        <p className="text-2xl font-bold whitespace-nowrap tabular-nums">
           <span ref={time} data-testid="time">
             0:00
           </span>
@@ -60,23 +65,21 @@ export function TransportBar(props: Props) {
         </p>
       </div>
       <dl className="flex items-stretch gap-2 text-center">
-        <Readout label="BPM" width="w-24">
+        <Readout label="BPM" width="w-20 xl:w-24">
           <span ref={bpm}>-</span>
         </Readout>
-        <Readout label="박자" width="w-20">
-          {analysis
-            ? `${analysis.time_signature.numerator}/${analysis.time_signature.denominator}`
-            : "-"}
+        <Readout label="박자" width="w-16 xl:w-20">
+          <span ref={meter}>-</span>
         </Readout>
-        <Readout label="조성" width="w-28">
+        <Readout label="조성" width="w-24 xl:w-28">
           {analysis ? `${analysis.key.tonic} ${MODES[analysis.key.mode]}` : "-"}
         </Readout>
-        <Readout label="코드" width="w-24" accent>
+        <Readout label="코드" width="w-20 xl:w-24" accent>
           <span ref={chord} data-testid="chord">
             -
           </span>
         </Readout>
-        <Readout label="다음 코드" width="w-24">
+        <Readout label="다음 코드" width="w-20 xl:w-24">
           <span ref={nextChord} className="text-dim">
             -
           </span>
@@ -86,7 +89,7 @@ export function TransportBar(props: Props) {
         type="button"
         aria-pressed={exporting}
         onClick={onExport}
-        className="h-16 rounded-xl bg-raised px-5 text-lg font-bold aria-pressed:bg-ink aria-pressed:text-stage"
+        className="h-16 shrink-0 rounded-xl bg-raised px-5 text-lg font-bold aria-pressed:bg-ink aria-pressed:text-stage"
       >
         내보내기
       </button>
@@ -107,9 +110,9 @@ interface ReadoutProps {
 
 function Readout({ label, width, accent, children }: ReadoutProps) {
   return (
-    <div className={`${width} rounded-lg bg-stage px-2 py-2`}>
+    <div className={`${width} rounded-lg bg-stage px-1 py-2`}>
       <dt className="text-sm text-dim">{label}</dt>
-      <dd className={`whitespace-nowrap text-2xl font-bold tabular-nums ${accent ? "text-play" : ""}`}>
+      <dd className={`whitespace-nowrap text-xl leading-8 font-bold tabular-nums xl:text-2xl ${accent ? "text-play" : ""}`}>
         {children}
       </dd>
     </div>

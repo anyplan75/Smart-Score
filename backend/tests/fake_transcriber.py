@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-folder, mode = Path(sys.argv[1]), sys.argv[2]
+folder, mode, task = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 
 
 def send(kind: str, **values: object) -> None:
@@ -26,7 +26,11 @@ if mode == "crash":
 send(
     "transcribed",
     seconds=1.0,
-    performances=[
+    revision=json.loads((folder / "project.json").read_text("utf-8"))["edits"]["revision"],
+    song_form=[{"id": "a", "time_sec": 0.0, "label": "Intro"}],
+    performances=None
+    if task == "files"
+    else [
         {
             "stem_id": "piano",
             "notes": [{"id": 1, "start_sec": 0.0, "end_sec": 1.0, "pitch": 60, "velocity": 90}],

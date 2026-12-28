@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
-from ..schema import MusicalKey
+from collections.abc import Iterable
+
+from ..schema import MusicalKey, PerformedNote
 
 # 완전5도 간격으로 늘어놓은 음이름. C가 0번이고 내림표는 왼쪽, 올림표는 오른쪽입니다.
 _FIFTHS_LINE = (
@@ -29,7 +31,7 @@ def key_fifths(key: MusicalKey | None) -> int:
     if key.mode == "major":
         return _MAJOR_FIFTHS[key.tonic]
     fifths = _MAJOR_FIFTHS[key.tonic] - 3
-    return fifths + 12 if fifths < -7 else fifths
+    return fifths + 12 if fifths < -6 else fifths
 
 
 def note_name(pitch: int, fifths: int) -> tuple[str, int]:
@@ -40,3 +42,11 @@ def note_name(pitch: int, fifths: int) -> tuple[str, int]:
     name = _FIFTHS_LINE[place - _FLATTEST]
     shift = name.count("#") - name.count("b")
     return name, (pitch - shift - _NATURAL_PITCH[name[0]]) // 12 - 1
+
+
+def unplayable_text(notes: Iterable[PerformedNote], fifths: int) -> str | None:
+    """타브에 적을 수 없는 음을 알리는 글자."""
+    names = [
+        "".join(map(str, note_name(note.pitch, fifths))) for note in notes if note.fret is None
+    ]
+    return "연주 불가 " + " ".join(names) if names else None

@@ -9,8 +9,9 @@ import shutil
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,6 +22,7 @@ from starlette.requests import ClientDisconnect
 
 from .audio_check import InvalidAudio, format_from_name, inspect_audio
 from .config import Settings
+from .edits import InvalidEdit, apply_edits, check_edits, original_of
 from .jobs import (
     CommandBuilder,
     JobQueue,
@@ -32,10 +34,15 @@ from .progress import ProgressHub
 from .schema import (
     UNFINISHED_TRANSCRIPTION,
     AudioSource,
+    Edits,
     Project,
     ProjectSummary,
     StemId,
 )
+from .score_view import TUNINGS, ScoreView, Setup, TuningName, build_score
+from .sound.library import SoundLibrary
+from .sound.synth import SoundUnavailable
+from .sound.voice import WORDS
 from .storage import ProjectNotFound, ProjectStore
 
 logger = logging.getLogger("scoreforge.server")
@@ -63,6 +70,16 @@ def create_app(
     store = ProjectStore(settings.projects_dir)
     hub = ProgressHub()
     jobs = JobQueue(store, hub, settings, command, transcribe)
+    sounds = SoundLibrary(settings)
+
+    def stem_path(project: Project, stem_id: StemId) -> Path:
+        stem = next((stem for stem in project.stems if stem.id == stem_id), None)
+        if stem is None:
+            raise HTTPException(404, "스템을 찾을 수 없습니다.")
+        path = store.folder(project.id) / stem.path
+        if not path.is_file():
+            raise HTTPException(404, "스템 파일이 없습니다.")
+        return path
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -70,6 +87,7 @@ def create_app(
         await jobs.start()
         yield
         await jobs.stop()
+        sounds.close()
 
     app = FastAPI(title="ScoreForge AI", lifespan=lifespan)
 
@@ -88,7 +106,7 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.allowed_origins),
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PUT"],
         allow_headers=["Content-Type"],
     )
     app.add_middleware(
@@ -110,6 +128,10 @@ def create_app(
     async def project_not_found(_: Request, __: ProjectNotFound) -> JSONResponse:
         return JSONResponse({"detail": "곡을 찾을 수 없습니다."}, status_code=404)
 
+    @app.exception_handler(SoundUnavailable)
+    async def sound_unavailable(_: Request, error: SoundUnavailable) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=503)
+
     @app.get("/api/projects")
     def list_projects() -> list[ProjectSummary]:
         return [ProjectSummary.from_project(project) for project in store.list()]
@@ -119,15 +141,65 @@ def create_app(
         return store.load(project_id)
 
     @app.get("/api/projects/{project_id}/stems/{stem_id}")
-    def get_stem(project_id: str, stem_id: StemId) -> FileResponse:
+    def get_stem(
+        project_id: str,
+        stem_id: StemId,
+        transpose: Annotated[int, Query(ge=-6, le=6)] = 0,
+    ) -> FileResponse:
+        """분리한 원곡 소리. 드럼은 키를 바꿔도 음높이를 옮기지 않습니다."""
+        path = stem_path(store.load(project_id), stem_id)
+        if transpose and stem_id != "drums":
+            path = sounds.shifted_stem(store.folder(project_id), path, stem_id, transpose)
+        return _sound(path)
+
+    @app.get("/api/projects/{project_id}/midi-sound/{stem_id}")
+    def get_midi_sound(project_id: str, stem_id: StemId) -> FileResponse:
+        """원곡과 같은 길이로 연주한 미디 소리."""
         project = store.load(project_id)
-        stem = next((stem for stem in project.stems if stem.id == stem_id), None)
-        if stem is None:
-            raise HTTPException(404, "스템을 찾을 수 없습니다.")
-        path = store.folder(project_id) / stem.path
-        if not path.is_file():
-            raise HTTPException(404, "스템 파일이 없습니다.")
-        return FileResponse(path, media_type="audio/wav")
+        reference = stem_path(project, stem_id)
+        return _sound(sounds.midi_sound(store.folder(project_id), project, stem_id, reference))
+
+    @app.get("/api/voice/{word}")
+    def get_voice(word: str, speed: Literal["normal", "fast"] = "normal") -> FileResponse:
+        if word not in WORDS:
+            raise HTTPException(404, "읽을 수 없는 낱말입니다.")
+        return _sound(sounds.voice.clip(word, speed))
+
+    @app.get("/api/projects/{project_id}/score")
+    def get_score(
+        project_id: str,
+        stem: Annotated[list[StemId], Query(min_length=1)],
+        capo: Annotated[int, Query(ge=0, le=7)] = 0,
+        tuning: TuningName = "standard",
+    ) -> ScoreView:
+        """악기를 하나만 고르면 카포와 조율에 맞춘 운지와 코드로 돌려줍니다."""
+        project = store.load(project_id)
+        if project.analysis is None:
+            raise HTTPException(409, "음원 분석이 끝난 뒤에 볼 수 있습니다.")
+        setups: dict[StemId, Setup] = {}
+        if len(stem) == 1 and stem[0] in TUNINGS:
+            if tuning not in TUNINGS[stem[0]]:
+                raise HTTPException(422, "이 악기에 없는 조율입니다.")
+            setups[stem[0]] = Setup(capo, tuning)
+        return build_score(project, stem, setups)
+
+    @app.put("/api/projects/{project_id}/edits")
+    def save_edits(project_id: str, edits: Edits) -> Project:
+        def change(project: Project) -> None:
+            if project.analysis is None:
+                raise HTTPException(409, "음원 분석이 끝난 뒤에 고칠 수 있습니다.")
+            if edits.revision != project.edits.revision:
+                raise HTTPException(409, "다른 창에서 고친 내용이 있습니다. 곡을 다시 열어 주세요.")
+            original = original_of(project)
+            try:
+                check_edits(original, edits)
+            except InvalidEdit as error:
+                raise HTTPException(422, str(error)) from None
+            apply_edits(
+                project, original, edits.model_copy(update={"revision": edits.revision + 1})
+            )
+
+        return store.update(project_id, change)
 
     @app.get("/api/projects/{project_id}/files/{file_id}")
     def get_file(project_id: str, file_id: str) -> FileResponse:
@@ -147,14 +219,18 @@ def create_app(
         )
 
     @app.post("/api/projects/{project_id}/transcription", status_code=202)
-    async def start_transcription(project_id: str) -> Project:
+    async def start_transcription(
+        project_id: str, task: Literal["notes", "files"] = "notes"
+    ) -> Project:
+        """notes는 음표부터 다시 찾고, files는 고친 내용으로 파일만 다시 만듭니다."""
         project = store.load(project_id)
         if project.processing.status != "completed":
             raise HTTPException(409, "음원 분리와 분석이 끝난 뒤에 만들 수 있습니다.")
         if project.transcription.status in UNFINISHED_TRANSCRIPTION:
             raise HTTPException(409, "이미 만들고 있습니다.")
-        jobs.enqueue_transcription(project)
-        return project
+        if task == "files" and not project.performances:
+            raise HTTPException(409, "음표를 먼저 찾아야 합니다.")
+        return jobs.enqueue_transcription(project_id, task)
 
     @app.post("/api/projects", status_code=201)
     async def upload_project(request: Request, filename: str) -> Project:
@@ -230,6 +306,11 @@ def create_app(
                 sender.cancel()
 
     return app
+
+
+def _sound(path: Path) -> FileResponse:
+    # 같은 주소라도 음표를 고치면 소리가 바뀌므로 브라우저가 옛 소리를 다시 쓰지 않게 합니다.
+    return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "no-cache"})
 
 
 async def _receive(request: Request, destination: Path, settings: Settings) -> int:

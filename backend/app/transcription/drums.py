@@ -8,24 +8,20 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.signal import find_peaks
 
+from ..drum_map import (
+    CLOSED_HAT,
+    CRASH,
+    HIGH_TOM,
+    KICK,
+    LOW_TOM,
+    MID_HIGH_TOM,
+    MID_LOW_TOM,
+    OPEN_HAT,
+    RIDE,
+    SNARE,
+)
 from .audio import StemAudio, level_to_velocity
 from .notes import Note, Part
-
-KICK, SNARE, CLOSED_HAT, OPEN_HAT, CRASH, RIDE = 36, 38, 42, 46, 49, 51
-LOW_TOM, MID_LOW_TOM, MID_HIGH_TOM, HIGH_TOM = 41, 45, 47, 50
-
-DRUM_NAMES = {
-    KICK: "킥",
-    SNARE: "스네어",
-    CLOSED_HAT: "클로즈 하이햇",
-    OPEN_HAT: "오픈 하이햇",
-    CRASH: "크래시",
-    RIDE: "라이드",
-    LOW_TOM: "로우 탐",
-    MID_LOW_TOM: "미들 로우 탐",
-    MID_HIGH_TOM: "미들 하이 탐",
-    HIGH_TOM: "하이 탐",
-}
 
 # (이름, 시작 주파수, 끝 주파수)
 _BANDS = {

@@ -44,8 +44,8 @@ def running(
     def command(source: Path, device: str) -> list[str]:
         return [sys.executable, str(FAKE_WORKER), str(source), device, mode]
 
-    def transcribe(folder: Path) -> list[str]:
-        return [sys.executable, str(FAKE_TRANSCRIBER), str(folder), scores]
+    def transcribe(folder: Path, task: str) -> list[str]:
+        return [sys.executable, str(FAKE_TRANSCRIBER), str(folder), scores, task]
 
     app = create_app(settings, command, transcribe)
     with TestClient(app, base_url="http://127.0.0.1:8710") as client:
@@ -79,7 +79,6 @@ def test_upload_to_completion(tmp_path: Path, extension: str) -> None:
         assert [stem["id"] for stem in project["stems"]] == [
             "vocals", "drums", "bass", "guitar", "piano", "other",
         ]  # fmt: skip
-        assert project["song_form"] == []
         assert project["cue_id"] is None
 
         stem = client.get(f"/api/projects/{project['id']}/stems/vocals")
@@ -303,4 +302,52 @@ def test_song_from_first_version_opens_and_unfinished_scores_restart(tmp_path: P
     with running(tmp_path) as client:
         project = wait_until_finished(client, project_id, "transcription")
         assert project["transcription"]["status"] == "completed"
-        assert project["schema_version"] == 2
+        assert project["schema_version"] == 3
+
+
+def test_edits_are_saved_and_files_follow(tmp_path: Path) -> None:
+    with running(tmp_path) as client:
+        project_id = upload(client, "곡.wav", make_audio(tmp_path, "wav")).json()["id"]
+        url = f"/api/projects/{project_id}"
+        project = wait_until_finished(client, project_id, "transcription")
+        assert project["song_form"][0]["label"] == "Intro"
+        edits = project["edits"] | {"transpose": 2}
+
+        saved = client.put(f"{url}/edits", json=edits).json()
+        assert saved["edits"]["revision"] == edits["revision"] + 1
+        assert saved["performances"][0]["notes"][0]["pitch"] == 62
+        assert saved["original"]["performances"][0]["notes"][0]["pitch"] == 60
+        # 먼저 저장한 창의 내용을 옛 내용으로 덮어쓰지 못합니다.
+        assert client.put(f"{url}/edits", json=edits).status_code == 409
+        wrong = saved["edits"] | {"chords": [{"index": 999, "symbol": "C"}]}
+        assert "코드가 없습니다" in client.put(f"{url}/edits", json=wrong).json()["detail"]
+        assert client.put(f"{url}/edits", json=edits | {"transpose": 7}).status_code == 422
+
+        assert client.post(f"{url}/transcription", params={"task": "files"}).status_code == 202
+        done = wait_until_finished(client, project_id, "transcription")
+        assert done["transcription"]["revision"] == saved["edits"]["revision"]
+        assert done["performances"][0]["notes"][0]["pitch"] == 62
+
+        note_edit = {"stem_id": "piano", "note_id": 1, "deleted": True}
+        client.put(f"{url}/edits", json=done["edits"] | {"notes": [note_edit]})
+        # 음표를 다시 찾으면 음표를 고친 내용만 지우고 키는 그대로 둡니다.
+        client.post(f"{url}/transcription")
+        again = wait_until_finished(client, project_id, "transcription")
+        assert again["edits"]["notes"] == []
+        assert again["performances"][0]["notes"][0]["pitch"] == 62
+
+
+def test_score_and_sound_requests(tmp_path: Path) -> None:
+    with running(tmp_path) as client:
+        project_id = upload(client, "곡.wav", make_audio(tmp_path, "wav")).json()["id"]
+        wait_until_finished(client, project_id, "transcription")
+        url = f"/api/projects/{project_id}"
+        score = client.get(f"{url}/score", params={"stem": "piano"}).json()
+        assert score["parts"][0]["name"] == "피아노"
+        assert client.get(f"{url}/score", params={"stem": "guitar", "capo": 8}).status_code == 422
+        wrong = client.get(f"{url}/score", params={"stem": "bass", "tuning": "dadgad"})
+        assert "없는 조율" in wrong.json()["detail"]
+        silent = client.get(f"{url}/midi-sound/drums")
+        assert (silent.status_code, silent.json()["detail"]) == (503, "연주할 음표가 없습니다.")
+        assert client.get(f"{url}/stems/vocals", params={"transpose": 9}).status_code == 422
+        assert client.get("/api/voice/비밀").status_code == 404

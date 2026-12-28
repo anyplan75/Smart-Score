@@ -17,8 +17,8 @@ from instruments import Tape
 from app.export.midi import write_midi
 from app.schema import Beat, Performance, StemId, TimeSignature
 from app.timeline import Timeline
-from app.transcription import _MODULES, to_performance
 from app.transcription.audio import StemAudio
+from app.transcription.stems import _MODULES, to_performance
 
 BEATS = [Beat(time_sec=index * 0.5, position=index % 4 + 1) for index in range(41)]
 TIMELINE = Timeline(BEATS, TimeSignature(numerator=4, denominator=4), 120.0)

@@ -1,13 +1,14 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import { useEffect, useState } from "react";
-import { MixerEngine } from "@/audio/engine";
+import { BandEngine } from "@/audio/engine";
+import { SongSession } from "@/session/song-session";
 import { fetchProject, fetchStem, ServerError } from "@/서버연결/api";
-import type { Project, Transcription } from "@/서버연결/types";
-import { Mixer } from "./mixer";
+import type { Transcription } from "@/서버연결/types";
+import { Workspace } from "./workspace";
 
 type LoadState =
   | { status: "loading"; count: number; total: number }
-  | { status: "ready"; project: Project; engine: MixerEngine }
+  | { status: "ready"; session: SongSession }
   | { status: "failed"; message: string };
 
 const INITIAL: LoadState = { status: "loading", count: 0, total: 6 };
@@ -15,22 +16,23 @@ const INITIAL: LoadState = { status: "loading", count: 0, total: 6 };
 interface Props {
   songId: string;
   transcription: Transcription;
+  onOpenList?: () => void;
 }
 
-export function SongLoader({ songId, transcription }: Props) {
+export function SongLoader({ songId, transcription, onOpenList }: Props) {
   const [state, setState] = useState<LoadState>(INITIAL);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const abort = new AbortController();
-    let engine: MixerEngine | null = null;
+    let session: SongSession | null = null;
 
     const load = async () => {
       try {
         const project = await fetchProject(songId, abort.signal);
-        const loaded = await MixerEngine.load(
+        const loaded = await BandEngine.load(
           project.stems.map((stem) => stem.id),
-          (stemId) => fetchStem(songId, stemId, abort.signal),
+          (stemId) => fetchStem(songId, stemId, project.edits.transpose, abort.signal),
           (count) => {
             if (!abort.signal.aborted) {
               setState({ status: "loading", count, total: project.stems.length });
@@ -42,8 +44,8 @@ export function SongLoader({ songId, transcription }: Props) {
           loaded.dispose();
           return;
         }
-        engine = loaded;
-        setState({ status: "ready", project, engine });
+        session = new SongSession(project, loaded);
+        setState({ status: "ready", session });
       } catch (reason) {
         if (abort.signal.aborted) return;
         const message =
@@ -55,12 +57,18 @@ export function SongLoader({ songId, transcription }: Props) {
 
     return () => {
       abort.abort();
-      engine?.dispose();
+      session?.dispose();
     };
   }, [songId, attempt]);
 
   if (state.status === "ready") {
-    return <Mixer project={state.project} engine={state.engine} transcription={transcription} />;
+    return (
+      <Workspace
+        session={state.session}
+        transcription={transcription}
+        onOpenList={onOpenList}
+      />
+    );
   }
   if (state.status === "failed") {
     return (

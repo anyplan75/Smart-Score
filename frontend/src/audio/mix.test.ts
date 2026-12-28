@@ -6,7 +6,7 @@ import { faderToDb, formatDb, type Mix, trackGains, UNITY_FADER } from "./mix.ts
 
 const flat = (): Mix =>
   Object.fromEntries(
-    STEM_IDS.map((id) => [id, { fader: UNITY_FADER, muted: false, soloed: false }]),
+    STEM_IDS.map((id) => [id, { source: "original", fader: UNITY_FADER, muted: false, soloed: false }]),
   ) as Mix;
 
 test("페이더 기준점은 0dB, 끝은 +6dB와 무음이다", () => {

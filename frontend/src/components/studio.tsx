@@ -1,7 +1,7 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ServerError, uploadSong, watchSongs } from "@/서버연결/api";
 import type { SongSummary } from "@/서버연결/types";
 import { Notice } from "./notice";
@@ -9,7 +9,13 @@ import { ProgressBar } from "./progress-bar";
 import { SongList } from "./song-list";
 import { SongLoader } from "./song-loader";
 
+// 태블릿처럼 이보다 좁은 화면에서는 곡을 여는 동안 곡 목록을 접어 둡니다.
+const WIDE_SCREEN = "(min-width: 1280px)";
+
 export function Studio() {
+  const wide = useSyncExternalStore(watchWidth, isWide, () => true);
+  /** 사용자가 직접 펴거나 접었으면 그 상태, 아니면 null */
+  const [listChoice, setListChoice] = useState<boolean | null>(null);
   const [songs, setSongs] = useState<Map<string, SongSummary>>(new Map());
   const [connected, setConnected] = useState<boolean | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -24,6 +30,13 @@ export function Studio() {
 
   const ordered = [...songs.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const selected = (selectedId && songs.get(selectedId)) || ordered[0];
+
+  const ready = selected?.processing.status === "completed";
+  const listOpen = listChoice ?? wide;
+  const select = (id: string) => {
+    setSelectedId(id);
+    if (!wide) setListChoice(null);
+  };
 
   const upload = async (file: File) => {
     setUploading(true);
@@ -40,28 +53,42 @@ export function Studio() {
 
   return (
     <div className="flex h-dvh min-h-[640px]">
-      <SongList
-        songs={ordered}
-        selectedId={selected?.id ?? null}
-        uploading={uploading}
-        canUpload={connected === true}
-        onSelect={setSelectedId}
-        onUpload={upload}
-      />
+      {(listOpen || !ready) && (
+        <SongList
+          songs={ordered}
+          selectedId={selected?.id ?? null}
+          uploading={uploading}
+          canUpload={connected === true}
+          onSelect={select}
+          onUpload={upload}
+          onClose={ready ? () => setListChoice(false) : undefined}
+        />
+      )}
       <main className="flex min-w-0 flex-1 flex-col">
         {connected === false && <Notice>서버에 연결할 수 없습니다. 다시 연결하는 중입니다.</Notice>}
         {error && <Notice onClose={() => setError(null)}>{error}</Notice>}
-        {selected?.processing.status === "completed" && (
+        {ready && (
           <SongLoader
             key={selected.id}
             songId={selected.id}
             transcription={selected.transcription}
+            onOpenList={listOpen ? undefined : () => setListChoice(true)}
           />
         )}
-        {selected && selected.processing.status !== "completed" && <SongProgress song={selected} />}
+        {selected && !ready && <SongProgress song={selected} />}
       </main>
     </div>
   );
+}
+
+function watchWidth(listener: () => void): () => void {
+  const query = matchMedia(WIDE_SCREEN);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+
+function isWide(): boolean {
+  return matchMedia(WIDE_SCREEN).matches;
 }
 
 function SongProgress({ song }: { song: SongSummary }) {

@@ -10,6 +10,8 @@ interface Props {
   canUpload: boolean;
   onSelect: (id: string) => void;
   onUpload: (file: File) => void;
+  /** 접어도 볼 화면이 있을 때만 있습니다. */
+  onClose?: () => void;
 }
 
 function statusText({ processing, transcription, duration_sec }: SongSummary): string {
@@ -23,13 +25,26 @@ function statusText({ processing, transcription, duration_sec }: SongSummary): s
   return `${processing.progress}%`;
 }
 
-export function SongList({ songs, selectedId, uploading, canUpload, onSelect, onUpload }: Props) {
+export function SongList(props: Props) {
+  const { songs, selectedId, uploading, canUpload, onSelect, onUpload, onClose } = props;
   const input = useRef<HTMLInputElement>(null);
 
   return (
     <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-panel">
       <div className="px-4 pb-4 pt-5">
-        <p className="text-xl font-extrabold">ScoreForge AI</p>
+        <div className="flex h-11 items-center justify-between">
+          <p className="text-xl font-extrabold">ScoreForge AI</p>
+          {onClose && (
+            <button
+              type="button"
+              aria-label="곡 목록 접기"
+              onClick={onClose}
+              className="h-11 rounded-lg bg-raised px-4 font-bold"
+            >
+              접기
+            </button>
+          )}
+        </div>
         <button
           type="button"
           disabled={uploading || !canUpload}

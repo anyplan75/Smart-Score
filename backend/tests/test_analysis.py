@@ -5,8 +5,9 @@ from __future__ import annotations
 
 import pytest
 
-from app.analysis import average_bpm, build_tempo_map, chord_symbol, snap_chords
+from app.analysis import chord_symbol, snap_chords
 from app.schema import Beat
+from app.tempo import average_bpm, build_tempo_map
 
 
 def make_beats(*sections: tuple[float, int], per_bar: int = 4) -> list[Beat]:

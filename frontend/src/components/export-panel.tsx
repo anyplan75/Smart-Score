@@ -1,21 +1,26 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import { useEffect, useState } from "react";
-import { fetchExport, fetchProject, ServerError, startTranscription } from "@/서버연결/api";
+import { fetchExport, ServerError, startTranscription } from "@/서버연결/api";
 import type { ExportedFile, Project, Transcription } from "@/서버연결/types";
 import { Notice } from "./notice";
 import { ProgressBar } from "./progress-bar";
 import { TRACK_COLORS } from "./tracks";
 
 interface Props {
-  songId: string;
+  project: Project;
   transcription: Transcription;
   onClose: () => void;
 }
 
-export function ExportPanel({ songId, transcription, onClose }: Props) {
+export function ExportPanel({ project, transcription, onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const { status } = transcription;
+  const songId = project.id;
+  // 고친 내용이 파일에 아직 담기지 않았으면 이 화면을 열 때 파일만 다시 만듭니다.
+  const outdated = status === "completed" && transcription.revision !== project.edits.revision;
+  const revision = project.edits.revision;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -25,11 +30,24 @@ export function ExportPanel({ songId, transcription, onClose }: Props) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
+  useEffect(() => {
+    if (!outdated) return;
+    startTranscription(songId, "files").catch((reason) => {
+      setError(reason instanceof ServerError ? reason.message : "파일을 다시 만들지 못했습니다.");
+    });
+  }, [songId, outdated, revision]);
+
   const start = async () => {
+    // 음표를 다시 찾으면 음표를 고친 내용이 사라지므로 한 번 더 묻습니다.
+    if (project.edits.notes.length > 0 && !confirming) {
+      setConfirming(true);
+      return;
+    }
+    setConfirming(false);
     setStarting(true);
     setError(null);
     try {
-      await startTranscription(songId);
+      await startTranscription(songId, "notes");
     } catch (reason) {
       setError(reason instanceof ServerError ? reason.message : "시작하지 못했습니다.");
     } finally {
@@ -48,9 +66,13 @@ export function ExportPanel({ songId, transcription, onClose }: Props) {
             type="button"
             disabled={starting}
             onClick={() => void start()}
-            className={`h-14 rounded-xl px-6 text-lg font-bold disabled:opacity-40 ${status === "completed" ? "bg-raised" : "bg-play text-stage"}`}
+            className={`h-14 rounded-xl px-6 text-lg font-bold disabled:opacity-40 ${confirming ? "bg-mute text-stage" : status === "completed" ? "bg-raised" : "bg-play text-stage"}`}
           >
-            {status === "none" ? "미디와 악보 만들기" : "다시 만들기"}
+            {confirming
+              ? "고친 음표를 지우고 다시 만들기"
+              : status === "none"
+                ? "미디와 악보 만들기"
+                : "다시 만들기"}
           </button>
         )}
         <button
@@ -75,7 +97,7 @@ export function ExportPanel({ songId, transcription, onClose }: Props) {
           />
         </div>
       )}
-      {status === "completed" && <FileTable songId={songId} onError={setError} />}
+      {status === "completed" && !outdated && <FileTable project={project} onError={setError} />}
     </section>
   );
 }
@@ -106,21 +128,7 @@ function toRows(project: Project): Row[] {
   ];
 }
 
-function FileTable({ songId, onError }: { songId: string; onError: (message: string) => void }) {
-  const [project, setProject] = useState<Project | null>(null);
-
-  useEffect(() => {
-    const abort = new AbortController();
-    fetchProject(songId, abort.signal)
-      .then(setProject)
-      .catch((reason) => {
-        if (abort.signal.aborted) return;
-        onError(reason instanceof ServerError ? reason.message : "목록을 불러오지 못했습니다.");
-      });
-    return () => abort.abort();
-  }, [songId, onError]);
-
-  if (!project) return null;
+function FileTable({ project, onError }: { project: Project; onError: (message: string) => void }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
       <ul className="flex flex-col gap-2">

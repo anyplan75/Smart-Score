@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 StemId = Literal["vocals", "drums", "bass", "guitar", "piano", "other"]
 
@@ -69,6 +69,12 @@ class TempoPoint(SchemaModel):
 class TimeSignature(SchemaModel):
     numerator: int
     denominator: int
+
+
+class MeterPoint(TimeSignature):
+    """이 시각부터 다음 항목 전까지의 박자."""
+
+    time_sec: float
 
 
 class MusicalKey(SchemaModel):
@@ -179,6 +185,68 @@ class SongFormMarker(SchemaModel):
     label: str
 
 
+class NoteEdit(SchemaModel):
+    """음표 하나를 고친 내용. 원래 값과의 차이만 적어 여러 번 고쳐도 오차가 쌓이지 않습니다."""
+
+    stem_id: StemId
+    note_id: int
+    deleted: bool = False
+    semitones: int = Field(default=0, ge=-48, le=48)
+    seconds: float = Field(default=0.0, ge=-900, le=900)
+
+
+class ChordEdit(SchemaModel):
+    # original.chords에서의 순서
+    index: int = Field(ge=0)
+    symbol: str
+    # 이 이름을 적을 때의 이조 값. 이조를 다시 바꾸면 그 차이만큼 옮깁니다.
+    transpose: int = Field(default=0, ge=-6, le=6)
+
+
+class MeterChange(SchemaModel):
+    """이 시각에 가장 가까운 박을 새 마디의 첫 박으로 삼고 박자를 바꿉니다."""
+
+    time_sec: float
+    numerator: int = Field(ge=1, le=15)
+    denominator: Literal[2, 4, 8, 16]
+
+
+class Edits(SchemaModel):
+    """사용자가 고친 내용. 시각은 모두 원본 기준(offset_ms를 더하기 전)입니다.
+
+    곡의 위쪽 항목(beats, chords, performances 등)은 항상 original에 이 내용을 적용한 결과입니다.
+    """
+
+    # 저장할 때마다 1씩 늘어납니다.
+    revision: int = 0
+    transpose: int = Field(default=0, ge=-6, le=6)
+    # 원곡 소리에 견주어 박, 음표, 코드, 구간을 모두 함께 옮기는 시간
+    offset_ms: float = Field(default=0.0, ge=-5000, le=5000)
+    numerator: int | None = Field(default=None, ge=1, le=15)
+    denominator: Literal[2, 4, 8, 16] | None = None
+    meter_changes: list[MeterChange] = Field(default_factory=list)
+    # 찾은 박을 잘게 나누거나(2배) 하나씩 건너뜁니다(절반).
+    beat_scale: Literal[0.25, 0.5, 1, 2, 4] = 1
+    # 정하면 찾은 박 대신 일정한 빠르기를 씁니다.
+    bpm: float | None = Field(default=None, ge=20, le=400)
+    first_beat_sec: float | None = None
+    notes: list[NoteEdit] = Field(default_factory=list)
+    chords: list[ChordEdit] = Field(default_factory=list)
+    # null이면 자동으로 찾은 구간을 씁니다.
+    song_form: list[SongFormMarker] | None = None
+
+
+class Original(SchemaModel):
+    """고치기 전의 분석 결과. 되돌릴 때와 다시 계산할 때 씁니다."""
+
+    analysis: Analysis
+    tempo_map: list[TempoPoint] = Field(default_factory=list)
+    beats: list[Beat] = Field(default_factory=list)
+    chords: list[Chord] = Field(default_factory=list)
+    performances: list[Performance] = Field(default_factory=list)
+    song_form: list[SongFormMarker] = Field(default_factory=list)
+
+
 class Processing(SchemaModel):
     status: ProcessingStatus = "queued"
     progress: int = Field(default=0, ge=0, le=100)
@@ -196,15 +264,19 @@ class Transcription(SchemaModel):
     """미디와 악보 만들기의 진행 상태. 믹서는 이 작업이 끝나지 않아도 쓸 수 있습니다."""
 
     status: Literal["none", "queued", "running", "completed", "failed"] = "none"
+    # notes는 음표부터 찾는 작업, files는 고친 내용으로 파일만 다시 만드는 작업입니다.
+    task: Literal["notes", "files"] = "notes"
     progress: int = Field(default=0, ge=0, le=100)
     message: str = ""
     error: str | None = None
     seconds: float | None = None
+    # 파일에 담긴 수정 내용의 번호. edits.revision과 다르면 파일이 옛것입니다.
+    revision: int = 0
 
 
 class Project(SchemaModel):
-    # 버전 1 파일은 그 뒤에 늘어난 칸이 기본값으로 채워집니다.
-    schema_version: Literal[1, 2] = SCHEMA_VERSION
+    # 옛 버전 파일은 그 뒤에 늘어난 칸이 기본값으로 채워집니다.
+    schema_version: Literal[1, 2, 3] = SCHEMA_VERSION
     id: str
     cue_id: str | None = None
     title: str
@@ -214,13 +286,16 @@ class Project(SchemaModel):
     stems: list[Stem] = Field(default_factory=list)
     analysis: Analysis | None = None
     tempo_map: list[TempoPoint] = Field(default_factory=list)
+    # 비어 있으면 곡 전체가 analysis.time_signature입니다.
+    meters: list[MeterPoint] = Field(default_factory=list)
     beats: list[Beat] = Field(default_factory=list)
     chords: list[Chord] = Field(default_factory=list)
     performances: list[Performance] = Field(default_factory=list)
     midi: list[MidiFile] = Field(default_factory=list)
     scores: list[ScoreFile] = Field(default_factory=list)
-    # 3단계에서 채웁니다.
     song_form: list[SongFormMarker] = Field(default_factory=list)
+    edits: Edits = Field(default_factory=Edits)
+    original: Original | None = None
     processing: Processing = Field(default_factory=Processing)
     transcription: Transcription = Field(default_factory=Transcription)
 

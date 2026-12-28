@@ -55,7 +55,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# 웹 화면
+# 웹 화면 (alphatab은 npm run assets가 복사합니다)
+/frontend/public/alphatab/
 next-env.d.ts
 playwright-report/
 test-results/
