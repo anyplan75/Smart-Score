@@ -2,6 +2,8 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { SongCache } from "@/session/song-cache";
+import { neighbor } from "@/stage/names";
 import { StageHost } from "@/stage/host";
 import { ServerError, uploadSong, watchSongs } from "@/서버연결/api";
 import type { SongSummary } from "@/서버연결/types";
@@ -23,6 +25,8 @@ export function Studio() {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [host] = useState(() => new StageHost(setSelectedId));
+  const [cache] = useState(() => new SongCache());
+  const staged = useSyncExternalStore(host.subscribe, host.snapshot, host.snapshot);
 
   useEffect(
     () => watchSongs((song) => setSongs((known) => new Map(known).set(song.id, song)), setConnected),
@@ -41,6 +45,14 @@ export function Studio() {
     return () => host.stop();
   }, [host]);
   useEffect(() => host.choose(openId), [host, openId]);
+  // 셋리스트의 다음 곡을 미리 받아 두고, 지난 곡은 버립니다.
+  const nextId = neighbor(staged.snapshot?.setlist ?? [], openId, 1);
+  useEffect(() => {
+    if (!openId) return;
+    cache.keep([openId, nextId]);
+    const preload = new URLSearchParams(location.search).get("preload") !== "0";
+    if (nextId && preload) void cache.prepare(nextId).catch(() => {});
+  }, [cache, openId, nextId]);
 
   const select = (id: string) => {
     setSelectedId(id);
@@ -81,6 +93,7 @@ export function Studio() {
             key={selected.id}
             songId={selected.id}
             host={host}
+            cache={cache}
             onOpenSong={select}
             transcription={selected.transcription}
             onOpenList={listOpen ? undefined : () => setListChoice(true)}

@@ -3,6 +3,8 @@ fastapi==0.169.1
 uvicorn[standard]==0.58.0
 # 스마트 큐 허브 연결
 websockets==17.4
+# 스마트큐의 OSC 신호 받기
+python-osc==1.9.3
 # 합주 세션의 HTTPS 인증서
 cryptography==51.0.1
 

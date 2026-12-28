@@ -27,12 +27,23 @@ interface Props {
   state: SessionState;
   sections: readonly Section[];
   noticeRef: StageNotice;
+  /** 미리 받아 둔 기타 악보. 없으면 열 때 받습니다. */
+  cached: ScoreView | null;
   locked: boolean;
   large: boolean;
   onEnlarge: () => void;
 }
 
-export function ScorePanel({ session, state, sections, noticeRef, locked, large, onEnlarge }: Props) {
+export function ScorePanel({
+  session,
+  state,
+  sections,
+  noticeRef,
+  cached,
+  locked,
+  large,
+  onEnlarge,
+}: Props) {
   const { engine } = session;
   const { project, grid, marks, looping } = state;
   const settings = useDeviceSettings();
@@ -43,7 +54,9 @@ export function ScorePanel({ session, state, sections, noticeRef, locked, large,
   const stem = wanted === "all" ? null : single;
   const setupKey = `${project.id}/${stem}`;
   const setup = settings.setups[setupKey] ?? STANDARD_SETUP;
-  const { view: plain, error } = useScore(project, wanted === "all" ? "all" : single, setup);
+  const part = wanted === "all" ? "all" : single;
+  const fetched = useScore(project, part, setup, part === "guitar" ? cached : null);
+  const { view: plain, error } = fetched;
   const view = useNamedSections(plain, sections);
   const unplayable = stem ? (view?.parts[0]?.unplayable ?? 0) : 0;
 
@@ -135,13 +148,19 @@ export function ScorePanel({ session, state, sections, noticeRef, locked, large,
   );
 }
 
-function useScore(project: Project, part: StemId | "all" | null, { capo, tuning }: InstrumentSetup) {
+function useScore(
+  project: Project,
+  part: StemId | "all" | null,
+  { capo, tuning }: InstrumentSetup,
+  cached: ScoreView | null,
+) {
   const [result, setResult] = useState<{ view: ScoreView | null; error: string | null }>({
-    view: null,
+    view: cached,
     error: null,
   });
+  const ready = cached && part === "guitar" && capo === 0 && tuning === "standard" ? cached : null;
   useEffect(() => {
-    if (!part) return;
+    if (!part || ready) return;
     const abort = new AbortController();
     const stems = part === "all" ? project.performances.map((item) => item.stem_id) : [part];
     fetchScore(project.id, stems, capo, tuning, abort.signal)
@@ -153,6 +172,6 @@ function useScore(project: Project, part: StemId | "all" | null, { capo, tuning 
       });
     return () => abort.abort();
     // project는 고친 내용이 저장될 때마다 새 값으로 바뀝니다.
-  }, [project, part, capo, tuning]);
-  return result;
+  }, [project, part, capo, tuning, ready]);
+  return ready ? { view: ready, error: null } : result;
 }

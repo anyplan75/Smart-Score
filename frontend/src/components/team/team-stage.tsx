@@ -139,7 +139,9 @@ export function TeamStage({ joined, lead, onPart }: Props) {
         <Button className="h-11!" on={menu} onClick={() => setMenu(!menu)}>
           메뉴
         </Button>
-        <h1 className="min-w-0 flex-1 truncate text-lg font-bold">{song?.title}</h1>
+        <h1 data-testid="song-title" className="min-w-0 flex-1 truncate text-lg font-bold">
+          {song?.title}
+        </h1>
         {leads && <strong className="shrink-0 text-lg text-solo">리더</strong>}
         {practice ? (
           <Button className="h-11! bg-solo! text-stage" onClick={() => setPractice(null)}>

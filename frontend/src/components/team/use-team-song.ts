@@ -26,7 +26,11 @@ export function useTeamSong(library: Library, session: OpenSession | null, part:
   const [attempt, setAttempt] = useState(0);
   const id = session?.transport.song_id ?? null;
   const version = id ? session?.songs[id]?.version : undefined;
-  const others = session?.setlist.filter((item) => session.songs[item]).join() ?? "";
+  // 끊겨도 넘어갈 수 있게 셋리스트의 곡을 미리 받습니다. 주소에 preload=0이 있으면 받지 않습니다.
+  const others =
+    typeof location !== "undefined" && new URLSearchParams(location.search).get("preload") === "0"
+      ? ""
+      : (session?.setlist.filter((item) => session.songs[item]).join() ?? "");
   const versions = useMemo(
     () =>
       session

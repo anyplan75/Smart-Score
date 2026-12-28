@@ -125,6 +125,8 @@ export interface Edits {
 
 export interface Project {
   id: string;
+  cue_id: string | null;
+  setlist_order: number | null;
   title: string;
   stems: Stem[];
   analysis: {

@@ -124,6 +124,15 @@ export async function chooseCueHub(enabled: boolean, address: string): Promise<v
   });
 }
 
+/** 곡의 큐 아이디를 바꿉니다. 빈 글이면 지웁니다. */
+export async function saveCue(songId: string, cueId: string): Promise<void> {
+  await request(`/api/projects/${songId}/cue`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cue_id: cueId }),
+  });
+}
+
 export async function saveSetlist(songs: readonly string[]): Promise<void> {
   await request("/api/setlist", {
     method: "PUT",

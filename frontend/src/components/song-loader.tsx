@@ -1,9 +1,9 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import { useEffect, useState } from "react";
-import { BandEngine } from "@/audio/engine";
-import { SongSession } from "@/session/song-session";
+import type { SongCache } from "@/session/song-cache";
+import type { SongSession } from "@/session/song-session";
 import type { StageHost } from "@/stage/host";
-import { fetchProject, fetchStem, ServerError } from "@/서버연결/api";
+import { ServerError } from "@/서버연결/api";
 import type { Transcription } from "@/서버연결/types";
 import { Workspace } from "./workspace";
 
@@ -17,57 +17,43 @@ const INITIAL: LoadState = { status: "loading", count: 0, total: 6 };
 interface Props {
   songId: string;
   host: StageHost;
+  cache: SongCache;
   onOpenSong: (id: string) => void;
   transcription: Transcription;
   onOpenList?: () => void;
 }
 
-export function SongLoader({ songId, host, onOpenSong, transcription, onOpenList }: Props) {
-  const [state, setState] = useState<LoadState>(INITIAL);
+export function SongLoader({ songId, host, cache, onOpenSong, transcription, onOpenList }: Props) {
+  const ready = cache.peek(songId);
+  const [state, setState] = useState<LoadState>(
+    ready ? { status: "ready", session: ready.session } : INITIAL,
+  );
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const abort = new AbortController();
-    let session: SongSession | null = null;
-
-    const load = async () => {
-      try {
-        const project = await fetchProject(songId, abort.signal);
-        const loaded = await BandEngine.load(
-          project.stems.map((stem) => stem.id),
-          (stemId) => fetchStem(songId, stemId, project.edits.transpose, abort.signal),
-          (count) => {
-            if (!abort.signal.aborted) {
-              setState({ status: "loading", count, total: project.stems.length });
-            }
-          },
-          abort.signal,
-        );
-        if (abort.signal.aborted) {
-          loaded.dispose();
-          return;
-        }
-        session = new SongSession(project, loaded);
-        setState({ status: "ready", session });
-      } catch (reason) {
-        if (abort.signal.aborted) return;
+    if (cache.peek(songId)) return;
+    let closed = false;
+    cache
+      .prepare(songId)
+      .then((item) => {
+        if (!closed) setState({ status: "ready", session: item.session });
+      })
+      .catch((reason) => {
+        if (closed) return;
         const message = reason instanceof ServerError ? reason.message : "스템을 불러오지 못했습니다.";
         setState({ status: "failed", message });
-      }
-    };
-    void load();
-
+      });
     return () => {
-      abort.abort();
-      session?.dispose();
+      closed = true;
     };
-  }, [songId, attempt]);
+  }, [songId, attempt, cache]);
 
   if (state.status === "ready") {
     return (
       <Workspace
         session={state.session}
         host={host}
+        cache={cache}
         onOpenSong={onOpenSong}
         transcription={transcription}
         onOpenList={onOpenList}
@@ -93,7 +79,7 @@ export function SongLoader({ songId, host, onOpenSong, transcription, onOpenList
   }
   return (
     <p role="status" className="m-auto text-xl text-dim">
-      스템 불러오는 중 {state.count}/{state.total}
+      스템 불러오는 중
     </p>
   );
 }

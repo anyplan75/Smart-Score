@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { StageHost } from "@/stage/host";
 import { HOST, type OpenSession, type StageSnapshot } from "@/stage/messages";
 import { memberName } from "@/stage/names";
-import { closeStage, openStage, saveSetlist, ServerError } from "@/서버연결/api";
+import { closeStage, openStage, saveCue, saveSetlist, ServerError } from "@/서버연결/api";
 import { Button } from "./controls";
 import { CueTab } from "./cue-tab";
 import { PedalSettings } from "./pedal-settings";
@@ -167,6 +167,7 @@ function Members({ host, snapshot }: { host: StageHost; snapshot: OpenSession })
 }
 
 function SetlistTab({ host, snapshot, songId, title, locked, onOpenSong }: Props) {
+  const [drag, setDrag] = useState<number | null>(null);
   if (!snapshot) return <p className="text-lg text-dim">서버에 연결하는 중입니다.</p>;
   const { setlist, songs } = snapshot;
   const save = (next: string[]) => {
@@ -174,9 +175,11 @@ function SetlistTab({ host, snapshot, songId, title, locked, onOpenSong }: Props
       host.fail(reason instanceof ServerError ? reason.message : "셋리스트를 저장하지 못했습니다."),
     );
   };
-  const swap = (index: number) => {
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= setlist.length || from === to) return;
     const next = [...setlist];
-    [next[index - 1], next[index]] = [next[index], next[index - 1]];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
     save(next);
   };
   return (
@@ -186,30 +189,81 @@ function SetlistTab({ host, snapshot, songId, title, locked, onOpenSong }: Props
       </Button>
       <ol className="flex flex-col gap-2">
         {setlist.map((id, index) => (
-          <li key={id} className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={locked || !songs[id]}
-              aria-current={id === songId}
-              onClick={() => onOpenSong(id)}
-              className="h-14 min-w-0 flex-1 truncate rounded-lg bg-stage px-3 text-left text-lg font-bold disabled:opacity-50 aria-[current=true]:bg-raised"
-            >
-              {index + 1}. {songs[id]?.title ?? "없는 곡"}
-            </button>
-            <Button
-              className="w-12 px-0!"
-              aria-label="앞으로"
-              disabled={index === 0}
-              onClick={() => swap(index)}
-            >
-              ↑
-            </Button>
-            <Button className="px-3!" onClick={() => save(setlist.filter((item) => item !== id))}>
-              빼기
-            </Button>
+          <li
+            key={id}
+            draggable
+            onDragStart={() => setDrag(index)}
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={() => {
+              if (drag !== null) move(drag, index);
+              setDrag(null);
+            }}
+            className="flex flex-col gap-1 rounded-lg bg-stage p-1"
+          >
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={locked || !songs[id]}
+                aria-current={id === songId}
+                onClick={() => onOpenSong(id)}
+                className="h-14 min-w-0 flex-1 truncate rounded-lg px-3 text-left text-lg font-bold disabled:opacity-50 aria-[current=true]:bg-raised"
+              >
+                {index + 1}. {songs[id]?.title ?? "없는 곡"}
+              </button>
+              <Button
+                className="w-12 px-0!"
+                aria-label="앞으로"
+                disabled={index === 0}
+                onClick={() => move(index, index - 1)}
+              >
+                ↑
+              </Button>
+              <Button className="px-3!" onClick={() => save(setlist.filter((item) => item !== id))}>
+                빼기
+              </Button>
+            </div>
+            <CueField
+              key={`${id}-${songs[id]?.cue_id ?? ""}`}
+              songId={id}
+              value={songs[id]?.cue_id ?? ""}
+              onFail={(message) => host.fail(message)}
+            />
           </li>
         ))}
       </ol>
     </div>
+  );
+}
+
+function CueField({
+  songId,
+  value,
+  onFail,
+}: {
+  songId: string;
+  value: string;
+  onFail: (message: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const commit = () => {
+    if (draft.trim() === value) return;
+    saveCue(songId, draft.trim()).catch((reason) =>
+      onFail(reason instanceof ServerError ? reason.message : "큐 아이디를 저장하지 못했습니다."),
+    );
+  };
+  return (
+    <label className="flex items-center gap-2 px-2 pb-1 text-base">
+      큐
+      <input
+        value={draft}
+        aria-label="큐 아이디"
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+        }}
+        className="h-11 min-w-0 flex-1 rounded-lg bg-panel px-2 text-lg font-bold"
+      />
+    </label>
   );
 }

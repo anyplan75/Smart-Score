@@ -15,9 +15,16 @@ interface Saved<Value> {
 /** 곡과 악보를 리더 PC에서 받아 이 기기에 저장합니다. 끊겨도 저장해 둔 것으로 보여 줍니다. */
 export class Library {
   private readonly token: string;
+  /** 미리 받아 둔 악보. 곡을 바꿀 때 디스크를 다시 읽지 않습니다. */
+  private readonly memory = new Map<string, unknown>();
 
   constructor(token: string) {
     this.token = token;
+  }
+
+  /** 미리 불러오기를 끄고 잴 때처럼, 받아 둔 것을 모두 버립니다. */
+  forget(): void {
+    this.memory.clear();
   }
 
   song(id: string, version: string): Promise<StageSong> {
@@ -48,11 +55,18 @@ export class Library {
     version: string,
     path: string,
   ): Promise<Value> {
+    const held = this.memory.get(`${store}/${key}`) as Saved<Value> | undefined;
+    if (held?.version === version) return held.value;
     const saved = await read<Saved<Value>>(store, key).catch(() => undefined);
-    if (saved?.version === version) return saved.value;
+    if (saved?.version === version) {
+      this.memory.set(`${store}/${key}`, saved);
+      return saved.value;
+    }
     try {
       const value = (await (await this.request(path)).json()) as Value;
-      await write(store, key, { version, value }).catch(() => {});
+      const savedValue = { version, value };
+      this.memory.set(`${store}/${key}`, savedValue);
+      await write(store, key, savedValue).catch(() => {});
       return value;
     } catch (reason) {
       // 새것을 받지 못하면 예전 악보라도 보여 주는 편이 빈 화면보다 낫습니다.

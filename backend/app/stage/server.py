@@ -51,7 +51,7 @@ class StageServer:
         self._settings = settings
         self._store = store
         self._sounds = sounds
-        self.hub = StageHub(store, SetlistStore(settings.data_dir), cue)
+        self.hub = StageHub(store, SetlistStore(store, settings.data_dir), cue)
         self._lock = asyncio.Lock()
         self._running: list[tuple[_QuietServer, asyncio.Task[None]]] = []
         self._pages: httpx.AsyncClient | None = None

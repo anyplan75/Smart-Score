@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { type BandEngine, type OutputMode, PlaybackError } from "@/audio/engine";
 import { dbToGain, faderToDb, type Mix, trackGains, type TrackMix, UNITY_FADER } from "@/audio/mix";
 import { usePedal } from "@/controls/use-pedal";
+import type { SongCache } from "@/session/song-cache";
 import type { SongSession } from "@/session/song-session";
 import type { StageHost } from "@/stage/host";
 import { HOST } from "@/stage/messages";
@@ -33,12 +34,13 @@ const INITIAL_TRACK: TrackMix = {
 interface Props {
   session: SongSession;
   host: StageHost;
+  cache: SongCache;
   onOpenSong: (id: string) => void;
   transcription: Transcription;
   onOpenList?: () => void;
 }
 
-export function Workspace({ session, host, onOpenSong, transcription, onOpenList }: Props) {
+export function Workspace({ session, host, cache, onOpenSong, transcription, onOpenList }: Props) {
   const { engine } = session;
   const state = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
   const { project, grid, midiReady, guide } = state;
@@ -139,6 +141,7 @@ export function Workspace({ session, host, onOpenSong, transcription, onOpenList
           staging={staging}
           onStaging={setStaging}
           hubLost={staged.snapshot?.cue?.state === "lost"}
+          smartcue={staged.snapshot?.smartcue ?? null}
         />
       )}
       <StageStatus host={host} state={staged} />
@@ -175,6 +178,7 @@ export function Workspace({ session, host, onOpenSong, transcription, onOpenList
             state={state}
             sections={sections}
             noticeRef={noticeRef}
+            cached={cache.scoreOf(project.id)}
             locked={locked}
             large={large}
             onEnlarge={() => setLarge(true)}

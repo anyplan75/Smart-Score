@@ -22,6 +22,8 @@ class SongCard(BaseModel):
     duration_sec: float
     # 음표나 구간을 고치면 달라집니다. 팀원 기기는 이 값이 바뀌면 악보를 다시 받습니다.
     version: str
+    # 스마트큐가 이 곡을 부를 때 쓰는 이름. 없으면 null입니다.
+    cue_id: str | None = None
 
 
 class StagePart(BaseModel):
@@ -48,6 +50,7 @@ def card_of(project: Project) -> SongCard:
         title=project.title,
         duration_sec=project.audio.duration_sec,
         version=f"{project.edits.revision}-{project.transcription.seconds}",
+        cue_id=project.cue_id,
     )
 
 
