@@ -26,6 +26,20 @@ def _int_env(name: str, default: int) -> int:
     return value
 
 
+def _port_env(name: str, default: int) -> int:
+    """0도 받는 번호. 0은 그 기능을 끈다는 뜻입니다."""
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError as error:
+        raise ValueError(f"환경 변수 {name}은 숫자여야 합니다: {raw}") from error
+    if not 0 <= value <= 65535:
+        raise ValueError(f"환경 변수 {name}은 0~65535여야 합니다: {raw}")
+    return value
+
+
 def _device_env() -> str:
     value = os.environ.get("SCOREFORGE_DEVICE", "auto").lower()
     if value not in DEVICE_CHOICES:
@@ -67,6 +81,10 @@ class Settings:
     stage_port: int = field(default_factory=lambda: _int_env("SCOREFORGE_STAGE_PORT", 8720))
     # 비워 두면 공유기에서 받은 주소를 찾아 씁니다.
     stage_host: str = field(default_factory=lambda: os.environ.get("SCOREFORGE_STAGE_HOST", ""))
+    # 스마트큐의 OSC 신호를 받는 번호. 0이면 받지 않습니다.
+    smartcue_osc_port: int = field(
+        default_factory=lambda: _port_env("SCOREFORGE_SMARTCUE_OSC_PORT", 9000)
+    )
     # 팀원에게 보여 줄 웹 화면을 가져오는 곳
     web_url: str = field(
         default_factory=lambda: os.environ.get("SCOREFORGE_WEB_URL", "http://127.0.0.1:3710")

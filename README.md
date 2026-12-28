@@ -170,6 +170,22 @@ npm start
 
 주소는 이 컴퓨터에 저장되고, 다음에 켤 때 저절로 연결됩니다. 그만 쓰려면 **연결 끊기**를 누릅니다.
 
+### 6단계 확인하기
+
+1. 백엔드를 다시 켭니다. 예전에 `data/setlist.json`이 있으면 곡 파일로 옮겨집니다.
+2. 곡을 열고 **합주** → **셋리스트**에서 곡을 넣습니다. 줄을 끌어 순서를 바꾸고, **큐** 칸의 이름을 고칠 수 있습니다.
+3. **합주 세션 열기**를 누르고, 다른 창이나 기기에서 QR로 들어갑니다.
+4. 맥에서 아래처럼 신호를 보냅니다. 리더와 팀원 화면이 같은 곡으로 바뀌어야 합니다.
+
+```bash
+curl -X POST http://127.0.0.1:8710/api/smartcue/trigger -H 'content-type: application/json' -d '{"action":"next_song"}'
+curl -X POST http://127.0.0.1:8710/api/smartcue/trigger -H 'content-type: application/json' -d '{"action":"load_song","cue_id":"SONG_01"}'
+```
+
+5. 위쪽 **스마트큐**를 누르면 받은 기록이 보입니다. OSC는 이 컴퓨터의 9000번으로 `/scoreforge/song/next`, `/scoreforge/cue/SONG_01`, `/scoreforge/section/Chorus`를 보냅니다.
+
+스마트 큐 제품은 이번 단계에서 고치지 않았습니다. 스마트 큐가 이 신호를 보내게 하는 일은 다음입니다.
+
 올린 곡과 결과는 `data/` 폴더에만 저장되고 깃허브에는 올라가지 않습니다.
 
 ## 자동 검사
@@ -189,6 +205,8 @@ npm test && npm run typecheck && npm run lint && npm run build
 3단계는 `test_edits.py`(이조, 카포, 박자·음표 수정, 되돌리기), `test_sound.py`(음높이와 길이), 화면 쪽 `*.test.ts`(박 계산, 안내 시각, 악보 넘김, 수정 내용)가 검사합니다. 4단계의 반복 위치, 밝게 볼 마디, 깜빡임 횟수는 `score/stage.test.ts`와 `timing.test.ts`가 검사합니다.
 
 5단계는 `test_stage_session.py`(역할, 신호, 시계), `test_stage_server.py`(팀원에게 막은 주소, 세션 닫기, 인증서), 화면 쪽 `stage/stage.test.ts`(시계 차이, 따라가기), `pedal.test.ts`, `marks.test.ts`가 검사합니다.
+
+6단계는 `test_smartcue.py`(셋리스트와 큐 아이디, HTTP·웹소켓·OSC, 구간 이동)가 검사합니다.
 
 ## 윈도우
 

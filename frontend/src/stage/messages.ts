@@ -35,6 +35,7 @@ export interface SongCard {
   title: string;
   duration_sec: number;
   version: string;
+  cue_id?: string | null;
 }
 
 /** 스마트 큐 허브와의 연결 */
@@ -46,13 +47,33 @@ export interface CueHub {
   relaying: boolean | null;
 }
 
+/** 곡의 큐 아이디. 리더 PC에만 옵니다. */
+export interface SmartCueLog {
+  at: string;
+  source: "웹소켓" | "HTTP" | "OSC";
+  text: string;
+  ok: boolean;
+}
+
+export interface SmartCueStatus {
+  osc_port: number;
+  osc_on: boolean;
+  osc_error: string | null;
+  sockets: number;
+  log: SmartCueLog[];
+}
+
 export interface SessionInfo {
   type: "session";
   open: boolean;
   /** 리더 PC에만 옵니다. */
   cue?: CueHub;
+  /** 리더 PC에만 옵니다. */
+  smartcue?: SmartCueStatus;
   setlist: string[];
   songs: Record<string, SongCard>;
+  /** 곡 번호 → 큐 아이디. 리더 PC에만 옵니다. */
+  cues?: Record<string, string | null>;
 }
 
 export interface OpenSession extends SessionInfo {

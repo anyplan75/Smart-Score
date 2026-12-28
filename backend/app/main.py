@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import shutil
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -52,6 +53,7 @@ from .schema import (
 from .score_view import ScoreView, TuningName, view_score
 from .smart_cue.link import CueLink
 from .smart_cue.options import HubChoice, HubOptionsStore
+from .smartcue.bridge import SmartCue, Trigger, TriggerError
 from .sound.library import SoundLibrary
 from .sound.synth import SoundUnavailable
 from .sound.voice import WORDS
@@ -87,6 +89,20 @@ def create_app(
     sounds = SoundLibrary(settings)
     cue = CueLink(HubOptionsStore(settings.data_dir), store.load)
     stage = StageServer(settings, store, sounds, cue)
+    smartcue = SmartCue(store, settings.smartcue_osc_port)
+    stage.hub.cue_status = lambda: smartcue.status.model_dump()
+    smartcue.on_status = stage.hub.announce
+    smartcue.current = lambda: stage.hub.current_song
+
+    def switch(song_id: str | None, section: str | None) -> str:
+        from .stage.hub import SwitchError
+
+        try:
+            return stage.hub.switch(song_id, section)
+        except SwitchError as error:
+            raise TriggerError(str(error)) from error
+
+    smartcue.switch = switch
 
     def stem_path(project: Project, stem_id: StemId) -> Path:
         stem = next((stem for stem in project.stems if stem.id == stem_id), None)
@@ -112,8 +128,10 @@ def create_app(
         await jobs.start()
         watcher = asyncio.create_task(watch_scores())
         cue.start()
+        smartcue.start()
         yield
         watcher.cancel()
+        smartcue.stop()
         await cue.stop()
         await stage.close()
         await jobs.stop()
@@ -333,6 +351,75 @@ def create_app(
             await cue.configure(HubChoice.model_validate(choice))
         except ValidationError:
             raise HTTPException(422, "허브 주소를 확인해 주세요. 예: 192.168.0.10:8080") from None
+
+    @app.put("/api/projects/{project_id}/cue")
+    async def save_cue(project_id: str, body: Annotated[dict[str, object], Body()]) -> Project:
+        """곡의 큐 아이디를 바꿉니다. 비우면 지웁니다."""
+        raw = body.get("cue_id")
+        cue_id = raw.strip() if isinstance(raw, str) and raw.strip() else None
+        try:
+            project = await run_in_threadpool(stage.hub._setlists.set_cue, project_id, cue_id)
+        except ProjectNotFound:
+            raise
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        stage.hub.song_changed(project_id)
+        await stage.hub._read_songs()
+        stage.hub.announce()
+        return project
+
+    @app.post("/api/smartcue/trigger")
+    async def smartcue_trigger(body: Annotated[dict[str, object], Body()]) -> dict[str, object]:
+        """스마트큐의 곡 전환 신호. action은 load_song, next_song, jump_section입니다."""
+        try:
+            request = Trigger.model_validate(body)
+        except ValidationError:
+            raise HTTPException(422, "신호의 모양이 올바르지 않습니다.") from None
+        try:
+            return await smartcue.trigger(request, "HTTP")
+        except TriggerError as error:
+            raise HTTPException(409, str(error)) from None
+
+    @app.get("/api/smartcue")
+    def smartcue_status() -> dict[str, object]:
+        return smartcue.status.model_dump()
+
+    @app.websocket("/ws/smartcue")
+    async def smartcue_socket(socket: WebSocket) -> None:
+        """스마트큐와 상태를 주고받습니다. 신호는 HTTP와 같은 모양입니다."""
+        origin = socket.headers.get("origin")
+        if origin is not None and origin not in settings.allowed_origins:
+            await socket.close(code=1008)
+            return
+        await socket.accept()
+        smartcue.socket_changed(1)
+        await socket.send_text(
+            json.dumps({"type": "status", **smartcue.status.model_dump()}, ensure_ascii=False)
+        )
+        try:
+            while True:
+                text = await socket.receive_text()
+                try:
+                    request = Trigger.model_validate_json(text[:500])
+                    result = await smartcue.trigger(request, "웹소켓")
+                    await socket.send_text(
+                        json.dumps({"type": "result", **result}, ensure_ascii=False)
+                    )
+                except TriggerError as error:
+                    await socket.send_text(
+                        json.dumps({"type": "error", "message": str(error)}, ensure_ascii=False)
+                    )
+                except (ValidationError, ValueError):
+                    await socket.send_text(
+                        json.dumps(
+                            {"type": "error", "message": "신호의 모양이 올바르지 않습니다."},
+                            ensure_ascii=False,
+                        )
+                    )
+        except WebSocketDisconnect:
+            pass
+        finally:
+            smartcue.socket_changed(-1)
 
     @app.websocket("/ws/stage")
     async def stage_socket(socket: WebSocket, take_over: bool = False) -> None:

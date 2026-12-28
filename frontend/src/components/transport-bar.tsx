@@ -68,7 +68,9 @@ export function TransportBar(props: Props) {
         {playing ? "일시정지" : "재생"}
       </button>
       <div className="min-w-0 flex-1 xl:px-3">
-        <h1 className="truncate text-lg font-bold">{project.title}</h1>
+        <h1 data-testid="song-title" className="truncate text-lg font-bold">
+          {project.title}
+        </h1>
         <p className="text-2xl font-bold whitespace-nowrap tabular-nums">
           <span ref={time} data-testid="time">
             0:00

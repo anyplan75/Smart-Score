@@ -13,6 +13,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
+from ..schema import Project
 from ..smart_cue.link import CueLink
 from ..storage import ProjectNotFound, ProjectStore
 from . import clock
@@ -137,6 +138,7 @@ class Connection:
 
 class StageHub:
     def __init__(self, store: ProjectStore, setlists: SetlistStore, cue: CueLink) -> None:
+        setlists.migrate()
         self._store = store
         self._setlists = setlists
         self._cue = cue
@@ -147,6 +149,10 @@ class StageHub:
         self._host: Connection | None = None
         self._members: dict[int, Connection] = {}
         self._host_state: dict[str, object] = {}
+        # 스마트큐의 상태. 리더 PC 화면에만 보냅니다.
+        self.cue_status: Callable[[], dict[str, object]] | None = None
+        # 지금 리더 PC가 연 곡
+        self.current_song: str | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._tasks: set[asyncio.Task[None]] = set()
 
@@ -177,6 +183,7 @@ class StageHub:
 
     async def save_setlist(self, setlist: Setlist) -> Setlist:
         self.setlist = await run_in_threadpool(self._setlists.save, setlist)
+        # 곡 파일에 적은 순서를 다시 읽습니다.
         await self._read_songs()
         self.announce()
         return self.setlist
@@ -311,6 +318,7 @@ class StageHub:
         if isinstance(message, ReportMessage):
             # 스마트 큐는 합주 세션이 없어도 소리를 따라갑니다.
             self._cue.follow(Transport(**message.model_dump(exclude={"type", "answers"})))
+            self.current_song = message.song_id
         if session is None:
             return
         if isinstance(message, ReportMessage):
@@ -393,6 +401,8 @@ class StageHub:
         }
         if viewer == HOST:
             body |= {**self._host_state, "cue": self._cue.status.model_dump()}
+            if self.cue_status:
+                body["smartcue"] = self.cue_status()
         if session is not None:
             body |= {
                 "you": viewer,
@@ -408,10 +418,98 @@ class StageHub:
             }
         return json.dumps(body, ensure_ascii=False)
 
+    def switch(self, song_id: str | None, section: str | None) -> str:
+        """스마트큐가 곡이나 구간을 바꿉니다. 바꾼 곡의 제목을 돌려줍니다.
+
+        리더 PC의 화면이 실제로 소리를 바꾸고, 팀원 화면은 합주 신호로 따라갑니다.
+        세션이 없으면 리더 PC의 화면만 바뀝니다.
+        """
+        if self._host is None:
+            raise SwitchError("리더 PC의 화면이 닫혀 있습니다.")
+        if song_id is not None:
+            try:
+                project = self._store.load(song_id)
+            except (ProjectNotFound, ValueError) as error:
+                raise SwitchError("곡을 찾을 수 없습니다.") from error
+            if project.analysis is None:
+                raise SwitchError(f"‘{project.title}’은 아직 분석이 끝나지 않았습니다.")
+            command = Command(action="song", song_id=song_id)
+            title = project.title
+        else:
+            song_id = self.current_song
+            if song_id is None or section is None:
+                raise SwitchError("지금 열린 곡이 없습니다.")
+            try:
+                project = self._store.load(song_id)
+            except (ProjectNotFound, ValueError) as error:
+                raise SwitchError("곡을 찾을 수 없습니다.") from error
+            found = _section(project, section)
+            if found is None:
+                raise SwitchError(f"‘{project.title}’에 {section} 구간이 없습니다.")
+            name, position = found
+            command = Command(action="seek", position=position, jump=name)
+            title = project.title
+        session = self.session
+        number = 0
+        if session is not None:
+            # 팀원 화면이 리더 PC의 대답을 기다리지 않게, 명령을 먼저 적용합니다.
+            try:
+                session.command(HOST, command)
+            except SessionError as error:
+                raise SwitchError(str(error)) from error
+            number = session.transport.number
+            if command.action == "song":
+                self._start(self._read_and_announce)
+            self._send_transport()
+        self._host.send(
+            json.dumps(
+                {"type": "command", "number": number, **command.model_dump()},
+                ensure_ascii=False,
+            )
+        )
+        return title
+
+    async def _read_and_announce(self) -> None:
+        await self._read_songs()
+        self.announce()
+
     def _start(self, work: Callable[[], Coroutine[None, None, None]]) -> None:
         task = asyncio.create_task(work())
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+
+
+class SwitchError(ValueError):
+    """곡을 바꾸지 못한 이유"""
+
+
+def _section(project: Project, wanted: str) -> tuple[str, float] | None:
+    """구간 이름으로 화면과 같은 이름과 시작 시각을 찾습니다. 없으면 None입니다.
+
+    화면은 Verse를 V1, V2로, 되풀이되는 다른 구간은 Chorus 1, Chorus 2로 보여 줍니다.
+    원래 이름(Chorus)을 보내면 지금 위치 다음의 같은 이름을 찾고, 없으면 첫 번째를 씁니다.
+    """
+    markers = project.song_form
+    counts: dict[str, int] = {}
+    for marker in markers:
+        counts[marker.label] = counts.get(marker.label, 0) + 1
+    seen: dict[str, int] = {}
+    named: list[tuple[str, str, float]] = []
+    for marker in markers:
+        order = seen.get(marker.label, 0) + 1
+        seen[marker.label] = order
+        if marker.label == "Verse":
+            name = f"V{order}"
+        elif counts[marker.label] == 1:
+            name = marker.label
+        else:
+            name = f"{marker.label} {order}"
+        named.append((name, marker.label, marker.time_sec))
+    for name, _, time in named:
+        if name == wanted:
+            return name, time
+    same = [(name, time) for name, label, time in named if label == wanted]
+    return same[0] if same else None
 
 
 def _error(message: str) -> str:

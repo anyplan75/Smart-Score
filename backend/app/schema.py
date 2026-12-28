@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 StemId = Literal["vocals", "drums", "bass", "guitar", "piano", "other"]
 
@@ -276,9 +276,12 @@ class Transcription(SchemaModel):
 
 class Project(SchemaModel):
     # 옛 버전 파일은 그 뒤에 늘어난 칸이 기본값으로 채워집니다.
-    schema_version: Literal[1, 2, 3] = SCHEMA_VERSION
+    schema_version: Literal[1, 2, 3, 4] = SCHEMA_VERSION
     id: str
+    # 스마트큐가 이 곡을 부를 때 쓰는 이름
     cue_id: str | None = None
+    # 셋리스트에서의 순서. 0부터 세고, 셋리스트에 없으면 null입니다.
+    setlist_order: int | None = Field(default=None, ge=0)
     title: str
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)

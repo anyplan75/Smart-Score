@@ -246,8 +246,12 @@ def test_setlist_is_kept_and_shared(stage: Stage) -> None:
     with host_page(stage) as host:
         saved = stage.client.put("/api/setlist", json={"songs": [stage.song_id, "0" * 32]})
         assert saved.status_code == 200
-        state = until(host.receive_json, "session")
-        assert state["setlist"] == [stage.song_id, "0" * 32]
+        # 없는 곡은 순서에 남지 않습니다. 순서는 곡 파일에 적힙니다.
+        assert saved.json()["songs"] == [stage.song_id]
+        state = until(host.receive_json, "session", lambda item: item["setlist"] == [stage.song_id])
+        assert state["setlist"] == [stage.song_id]
+        project = stage.client.get(f"/api/projects/{stage.song_id}").json()
+        assert project["setlist_order"] == 0 and project["cue_id"] == "SONG_01"
         assert list(state["songs"]) == [stage.song_id]
     with host_page(stage) as host:
         open_session(stage, host)

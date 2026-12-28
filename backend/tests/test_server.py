@@ -302,7 +302,7 @@ def test_song_from_first_version_opens_and_unfinished_scores_restart(tmp_path: P
     with running(tmp_path) as client:
         project = wait_until_finished(client, project_id, "transcription")
         assert project["transcription"]["status"] == "completed"
-        assert project["schema_version"] == 3
+        assert project["schema_version"] == 4
 
 
 def test_edits_are_saved_and_files_follow(tmp_path: Path) -> None:
