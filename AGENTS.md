@@ -23,6 +23,7 @@
 
 - 백엔드(`backend/`에서): 실행 `.venv/bin/python -m app`(8710), 검사 `.venv/bin/python -m pytest`, `.venv/bin/ruff check .`, `.venv/bin/ruff format .`
 - 프론트엔드(`frontend/`에서): 실행 `npm start`(3710, 먼저 `npm run build`), 개발 `npm run dev`, 검사 `npm test`, `npm run typecheck`, `npm run lint`
+- 아이폰·아이패드 보기 앱: `ios/ScoreForgeViewer.xcodeproj`. 시뮬레이터 빌드는 Xcode에서 열고, TestFlight 업로드는 `scripts/ios-testflight-upload.sh`. 번들 ID는 `com.anyplan75.scoreforge`.
 - Next.js 코드를 고치기 전에 `frontend/AGENTS.md`를 읽습니다.
 - 두 서버는 이 컴퓨터(127.0.0.1)에서만 접속됩니다. 3000, 3100, 3456, 8000번은 다른 프로젝트가 쓰니 건드리지 않습니다.
 

@@ -1,0 +1,275 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B20000000000000000000001 /* ScoreForgeViewerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000011 /* ScoreForgeViewerApp.swift */; };
+		B20000000000000000000002 /* ViewerRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000012 /* ViewerRootView.swift */; };
+		B20000000000000000000003 /* ConnectScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000013 /* ConnectScreen.swift */; };
+		B20000000000000000000004 /* QrScanScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000014 /* QrScanScreen.swift */; };
+		B20000000000000000000005 /* ScoreScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000015 /* ScoreScreen.swift */; };
+		B20000000000000000000006 /* TeamAddress.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000016 /* TeamAddress.swift */; };
+		B20000000000000000000007 /* TeamSessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000017 /* TeamSessionStore.swift */; };
+		B20000000000000000000008 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000018 /* Assets.xcassets */; };
+		B20000000000000000000009 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000019 /* LaunchScreen.storyboard */; };
+		B2000000000000000000000A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B2000000000000000000001A /* PrivacyInfo.xcprivacy */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		B20000000000000000000011 /* ScoreForgeViewerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreForgeViewerApp.swift; sourceTree = "<group>"; };
+		B20000000000000000000012 /* ViewerRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerRootView.swift; sourceTree = "<group>"; };
+		B20000000000000000000013 /* ConnectScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectScreen.swift; sourceTree = "<group>"; };
+		B20000000000000000000014 /* QrScanScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrScanScreen.swift; sourceTree = "<group>"; };
+		B20000000000000000000015 /* ScoreScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreScreen.swift; sourceTree = "<group>"; };
+		B20000000000000000000016 /* TeamAddress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamAddress.swift; sourceTree = "<group>"; };
+		B20000000000000000000017 /* TeamSessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamSessionStore.swift; sourceTree = "<group>"; };
+		B20000000000000000000018 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B20000000000000000000019 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		B2000000000000000000001A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B2000000000000000000001B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B2000000000000000000001C /* ScoreForgeViewer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ScoreForgeViewer.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		B20000000000000000000021 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		B20000000000000000000031 = {
+			isa = PBXGroup;
+			children = (
+				B20000000000000000000032 /* ScoreForgeViewer */,
+				B20000000000000000000033 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B20000000000000000000032 /* ScoreForgeViewer */ = {
+			isa = PBXGroup;
+			children = (
+				B20000000000000000000011 /* ScoreForgeViewerApp.swift */,
+				B20000000000000000000012 /* ViewerRootView.swift */,
+				B20000000000000000000013 /* ConnectScreen.swift */,
+				B20000000000000000000014 /* QrScanScreen.swift */,
+				B20000000000000000000015 /* ScoreScreen.swift */,
+				B20000000000000000000016 /* TeamAddress.swift */,
+				B20000000000000000000017 /* TeamSessionStore.swift */,
+				B20000000000000000000018 /* Assets.xcassets */,
+				B20000000000000000000019 /* LaunchScreen.storyboard */,
+				B2000000000000000000001A /* PrivacyInfo.xcprivacy */,
+				B2000000000000000000001B /* Info.plist */,
+			);
+			path = ScoreForgeViewer;
+			sourceTree = "<group>";
+		};
+		B20000000000000000000033 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B2000000000000000000001C /* ScoreForgeViewer.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B20000000000000000000041 /* ScoreForgeViewer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B20000000000000000000051 /* Build configuration list for PBXNativeTarget "ScoreForgeViewer" */;
+			buildPhases = (
+				B20000000000000000000022 /* Sources */,
+				B20000000000000000000021 /* Frameworks */,
+				B20000000000000000000023 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ScoreForgeViewer;
+			productName = ScoreForgeViewer;
+			productReference = B2000000000000000000001C /* ScoreForgeViewer.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B20000000000000000000040 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2640;
+				TargetAttributes = {
+					B20000000000000000000041 = {
+						CreatedOnToolsVersion = 26.4;
+						DevelopmentTeam = ZJYZ656BL8;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = B20000000000000000000050 /* Build configuration list for PBXProject "ScoreForgeViewer" */;
+			developmentRegion = ko;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ko,
+				Base,
+			);
+			mainGroup = B20000000000000000000031;
+			productRefGroup = B20000000000000000000033 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B20000000000000000000041 /* ScoreForgeViewer */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B20000000000000000000023 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B20000000000000000000008 /* Assets.xcassets in Resources */,
+				B20000000000000000000009 /* LaunchScreen.storyboard in Resources */,
+				B2000000000000000000000A /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B20000000000000000000022 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B20000000000000000000001 /* ScoreForgeViewerApp.swift in Sources */,
+				B20000000000000000000002 /* ViewerRootView.swift in Sources */,
+				B20000000000000000000003 /* ConnectScreen.swift in Sources */,
+				B20000000000000000000004 /* QrScanScreen.swift in Sources */,
+				B20000000000000000000005 /* ScoreScreen.swift in Sources */,
+				B20000000000000000000006 /* TeamAddress.swift in Sources */,
+				B20000000000000000000007 /* TeamSessionStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		B20000000000000000000061 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B20000000000000000000062 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		B20000000000000000000063 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = ZJYZ656BL8;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ScoreForgeViewer/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.anyplan75.scoreforge;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B20000000000000000000064 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = ZJYZ656BL8;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ScoreForgeViewer/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.anyplan75.scoreforge;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B20000000000000000000050 /* Build configuration list for PBXProject "ScoreForgeViewer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B20000000000000000000061 /* Debug */,
+				B20000000000000000000062 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B20000000000000000000051 /* Build configuration list for PBXNativeTarget "ScoreForgeViewer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B20000000000000000000063 /* Debug */,
+				B20000000000000000000064 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = B20000000000000000000040 /* Project object */;
+}
