@@ -48,6 +48,15 @@ export async function fetchStem(
   return response.arrayBuffer();
 }
 
+export async function fetchExport(projectId: string, fileId: string): Promise<Blob> {
+  const response = await request(`/api/projects/${projectId}/files/${fileId}`);
+  return response.blob();
+}
+
+export async function startTranscription(projectId: string): Promise<void> {
+  await request(`/api/projects/${projectId}/transcription`, { method: "POST" });
+}
+
 /** 진행률을 실시간으로 받습니다. 연결이 끊기면 다시 연결하고, 연결될 때마다 전체 상태를 받습니다. */
 export function watchSongs(
   onSong: (song: SongSummary) => void,

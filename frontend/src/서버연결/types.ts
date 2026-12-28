@@ -15,12 +15,21 @@ export interface Processing {
   analysis_sec: number | null;
 }
 
+export interface Transcription {
+  status: "none" | "queued" | "running" | "completed" | "failed";
+  progress: number;
+  message: string;
+  error: string | null;
+  seconds: number | null;
+}
+
 export interface SongSummary {
   id: string;
   title: string;
   created_at: string;
   duration_sec: number;
   processing: Processing;
+  transcription: Transcription;
 }
 
 export interface Stem {
@@ -40,6 +49,15 @@ export interface Chord {
   symbol: string;
 }
 
+/** 만들지 못한 파일은 path가 null이고 reason에 이유가 있습니다. */
+export interface ExportedFile {
+  id: string;
+  name: string;
+  stem_id: StemId | null;
+  path: string | null;
+  reason: string | null;
+}
+
 export interface Project {
   id: string;
   title: string;
@@ -51,4 +69,6 @@ export interface Project {
   } | null;
   tempo_map: TempoPoint[];
   chords: Chord[];
+  midi: ExportedFile[];
+  scores: (ExportedFile & { format: "gp5" | "musicxml" | "pdf" })[];
 }

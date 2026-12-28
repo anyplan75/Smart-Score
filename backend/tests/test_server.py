@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import time
 from collections.abc import Callable, Iterator
@@ -23,6 +24,7 @@ from app.storage import ProjectStore
 ORIGIN = "http://127.0.0.1:3710"
 SOCKET_URL = "ws://127.0.0.1:8710/ws/progress"
 FAKE_WORKER = Path(__file__).with_name("fake_worker.py")
+FAKE_TRANSCRIBER = Path(__file__).with_name("fake_transcriber.py")
 
 
 def make_audio(folder: Path, extension: str, seconds: float = 6, channels: int = 2) -> bytes:
@@ -34,13 +36,19 @@ def make_audio(folder: Path, extension: str, seconds: float = 6, channels: int =
 
 
 @contextmanager
-def running(tmp_path: Path, mode: str = "ok", **overrides: object) -> Iterator[TestClient]:
+def running(
+    tmp_path: Path, mode: str = "ok", scores: str = "ok", **overrides: object
+) -> Iterator[TestClient]:
     settings = Settings(data_dir=tmp_path / "data", model_dir=tmp_path / "models", **overrides)
 
     def command(source: Path, device: str) -> list[str]:
         return [sys.executable, str(FAKE_WORKER), str(source), device, mode]
 
-    with TestClient(create_app(settings, command), base_url="http://127.0.0.1:8710") as client:
+    def transcribe(folder: Path) -> list[str]:
+        return [sys.executable, str(FAKE_TRANSCRIBER), str(folder), scores]
+
+    app = create_app(settings, command, transcribe)
+    with TestClient(app, base_url="http://127.0.0.1:8710") as client:
         yield client
 
 
@@ -48,11 +56,11 @@ def upload(client: TestClient, name: str, content: bytes):
     return client.post("/api/projects", params={"filename": name}, content=content)
 
 
-def wait_until_finished(client: TestClient, project_id: str) -> dict:
+def wait_until_finished(client: TestClient, project_id: str, step: str = "processing") -> dict:
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
         project = client.get(f"/api/projects/{project_id}").json()
-        if project["processing"]["status"] in ("completed", "failed"):
+        if project[step]["status"] in ("completed", "failed"):
             return project
         time.sleep(0.05)
     pytest.fail("작업이 제한 시간 안에 끝나지 않았습니다.")
@@ -71,7 +79,7 @@ def test_upload_to_completion(tmp_path: Path, extension: str) -> None:
         assert [stem["id"] for stem in project["stems"]] == [
             "vocals", "drums", "bass", "guitar", "piano", "other",
         ]  # fmt: skip
-        assert (project["midi"], project["scores"], project["song_form"]) == ([], [], [])
+        assert project["song_form"] == []
         assert project["cue_id"] is None
 
         stem = client.get(f"/api/projects/{project['id']}/stems/vocals")
@@ -200,8 +208,10 @@ def test_gpu_crash_is_retried_on_cpu(tmp_path: Path) -> None:
 def test_repeated_crash_becomes_failure(tmp_path: Path) -> None:
     with running(tmp_path, mode="always-crash") as client:
         project_id = upload(client, "곡.wav", make_audio(tmp_path, "wav")).json()["id"]
-        processing = wait_until_finished(client, project_id)["processing"]
+        project = wait_until_finished(client, project_id)
+        processing = project["processing"]
         assert processing["status"] == "failed"
+        assert project["transcription"]["status"] == "none"
         assert "비정상 종료" in processing["error"]
 
 
@@ -230,3 +240,67 @@ def test_unfinished_work_restarts_with_server(tmp_path: Path) -> None:
     with running(tmp_path) as client:
         assert wait_until_finished(client, project.id)["processing"]["status"] == "completed"
         assert len(list(store.projects_dir.iterdir())) == 1
+
+
+def test_scores_follow_analysis_and_can_be_downloaded(tmp_path: Path) -> None:
+    with running(tmp_path) as client:
+        project_id = upload(client, "우리 노래.wav", make_audio(tmp_path, "wav")).json()["id"]
+        project = wait_until_finished(client, project_id, "transcription")
+        assert project["transcription"]["status"] == "completed"
+        assert project["performances"][0]["notes"][0]["pitch"] == 60
+
+        files = f"/api/projects/{project_id}/files"
+        response = client.get(f"{files}/midi-all")
+        assert response.content == b"MThd"
+        assert "%EC%9A%B0%EB%A6%AC" in response.headers["content-disposition"]
+        # 이유가 있는 파일, 사라진 파일, 목록에 없는 파일
+        assert client.get(f"{files}/midi-drums").json()["detail"] == "악기 소리가 없음"
+        assert "다시 만들어" in client.get(f"{files}/gp5").json()["detail"]
+        assert client.get(f"{files}/..%2Fproject.json").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("mode", "message"), [("error", "음원 파일이 없습니다"), ("crash", "비정상")]
+)
+def test_failed_scores_keep_the_mixer(tmp_path: Path, mode: str, message: str) -> None:
+    with running(tmp_path, scores=mode) as client:
+        project_id = upload(client, "곡.wav", make_audio(tmp_path, "wav")).json()["id"]
+        project = wait_until_finished(client, project_id, "transcription")
+        assert project["transcription"]["status"] == "failed"
+        assert message in project["transcription"]["error"]
+        assert project["processing"]["status"] == "completed"
+        assert client.get(f"/api/projects/{project_id}/stems/drums").status_code == 200
+
+        again = client.post(f"/api/projects/{project_id}/transcription")
+        assert again.status_code == 202
+        assert again.json()["transcription"]["status"] == "queued"
+        assert client.post(f"/api/projects/{project_id}/transcription").status_code == 409
+
+
+def test_scores_need_finished_analysis(tmp_path: Path) -> None:
+    with running(tmp_path, mode="error") as client:
+        project_id = upload(client, "곡.wav", make_audio(tmp_path, "wav")).json()["id"]
+        wait_until_finished(client, project_id)
+        assert client.post(f"/api/projects/{project_id}/transcription").status_code == 409
+
+
+def test_song_from_first_version_opens_and_unfinished_scores_restart(tmp_path: Path) -> None:
+    with running(tmp_path) as client:
+        project_id = upload(client, "곡.wav", make_audio(tmp_path, "wav")).json()["id"]
+        wait_until_finished(client, project_id, "transcription")
+    path = tmp_path / "data" / "projects" / project_id / "project.json"
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    old = {
+        key: value for key, value in saved.items() if key not in ("performances", "transcription")
+    } | {"schema_version": 1, "midi": [], "scores": []}
+    path.write_text(json.dumps(old), encoding="utf-8")
+    with running(tmp_path) as client:
+        assert client.get(f"/api/projects/{project_id}").json()["transcription"]["status"] == "none"
+
+    path.write_text(
+        json.dumps(old | {"transcription": {"status": "running", "progress": 40}}), encoding="utf-8"
+    )
+    with running(tmp_path) as client:
+        project = wait_until_finished(client, project_id, "transcription")
+        assert project["transcription"]["status"] == "completed"
+        assert project["schema_version"] == 2

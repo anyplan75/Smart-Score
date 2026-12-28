@@ -10,11 +10,14 @@ interface Props {
   engine: MixerEngine;
   playing: boolean;
   onPlay: () => void;
+  exporting: boolean;
+  onExport: () => void;
 }
 
 const MODES = { major: "장조", minor: "단조" };
 
-export function TransportBar({ project, engine, playing, onPlay }: Props) {
+export function TransportBar(props: Props) {
+  const { project, engine, playing, onPlay, exporting, onExport } = props;
   const time = useRef<HTMLSpanElement>(null);
   const bpm = useRef<HTMLSpanElement>(null);
   const chord = useRef<HTMLSpanElement>(null);
@@ -79,6 +82,14 @@ export function TransportBar({ project, engine, playing, onPlay }: Props) {
           </span>
         </Readout>
       </dl>
+      <button
+        type="button"
+        aria-pressed={exporting}
+        onClick={onExport}
+        className="h-16 rounded-xl bg-raised px-5 text-lg font-bold aria-pressed:bg-ink aria-pressed:text-stage"
+      >
+        내보내기
+      </button>
     </header>
   );
 }

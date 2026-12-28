@@ -1,20 +1,29 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { type MixerEngine, PlaybackError } from "@/audio/engine";
 import { type Mix, trackGains, type TrackMix, UNITY_FADER } from "@/audio/mix";
-import type { Project, StemId } from "@/서버연결/types";
+import type { Project, StemId, Transcription } from "@/서버연결/types";
 import { ChannelStrip } from "./channel-strip";
-import { Notice } from "./studio";
+import { ExportPanel } from "./export-panel";
+import { Notice } from "./notice";
 import { Timeline } from "./timeline";
 import { TransportBar } from "./transport-bar";
 
 const INITIAL_TRACK: TrackMix = { fader: UNITY_FADER, muted: false, soloed: false };
 
-export function Mixer({ project, engine }: { project: Project; engine: MixerEngine }) {
+interface Props {
+  project: Project;
+  engine: MixerEngine;
+  transcription: Transcription;
+}
+
+export function Mixer({ project, engine, transcription }: Props) {
   const [mix, setMix] = useState<Mix>(
     () => Object.fromEntries(project.stems.map((stem) => [stem.id, INITIAL_TRACK])) as Mix,
   );
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const closeExport = useCallback(() => setExporting(false), []);
   const playing = useSyncExternalStore(engine.subscribe, engine.isPlaying, () => false);
   const gains = trackGains(mix);
 
@@ -53,22 +62,29 @@ export function Mixer({ project, engine }: { project: Project; engine: MixerEngi
         engine={engine}
         playing={playing}
         onPlay={() => void startPlayback(engine, setError)}
+        exporting={exporting}
+        onExport={() => setExporting((open) => !open)}
       />
-      <Timeline stems={project.stems} engine={engine} gains={gains} />
-      <section
-        aria-label="믹서"
-        className="grid h-[43%] min-h-[300px] shrink-0 grid-cols-6 gap-2 border-t border-line p-3"
-      >
-        {project.stems.map((stem) => (
-          <ChannelStrip
-            key={stem.id}
-            stem={stem}
-            engine={engine}
-            mix={mix[stem.id]}
-            onChange={(change) => update(stem.id, change)}
-          />
-        ))}
-      </section>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <Timeline stems={project.stems} engine={engine} gains={gains} />
+        <section
+          aria-label="믹서"
+          className="grid h-[43%] min-h-[300px] shrink-0 grid-cols-6 gap-2 border-t border-line p-3"
+        >
+          {project.stems.map((stem) => (
+            <ChannelStrip
+              key={stem.id}
+              stem={stem}
+              engine={engine}
+              mix={mix[stem.id]}
+              onChange={(change) => update(stem.id, change)}
+            />
+          ))}
+        </section>
+        {exporting && (
+          <ExportPanel songId={project.id} transcription={transcription} onClose={closeExport} />
+        )}
+      </div>
     </>
   );
 }

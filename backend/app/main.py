@@ -1,5 +1,5 @@
 # Copyright (c) 2026 anyplan75. All rights reserved.
-"""ScoreForge AI 서버: 음원 업로드, 곡 조회, 스템 내려받기, 실시간 진행률."""
+"""ScoreForge AI 서버: 음원 업로드, 곡 조회, 스템과 악보 내려받기, 실시간 진행률."""
 
 from __future__ import annotations
 
@@ -21,9 +21,21 @@ from starlette.requests import ClientDisconnect
 
 from .audio_check import InvalidAudio, format_from_name, inspect_audio
 from .config import Settings
-from .jobs import CommandBuilder, JobQueue, worker_command
+from .jobs import (
+    CommandBuilder,
+    JobQueue,
+    TranscriptionCommand,
+    transcription_command,
+    worker_command,
+)
 from .progress import ProgressHub
-from .schema import AudioSource, Project, ProjectSummary, StemId
+from .schema import (
+    UNFINISHED_TRANSCRIPTION,
+    AudioSource,
+    Project,
+    ProjectSummary,
+    StemId,
+)
 from .storage import ProjectNotFound, ProjectStore
 
 logger = logging.getLogger("scoreforge.server")
@@ -32,16 +44,25 @@ logger = logging.getLogger("scoreforge.server")
 _STEM_BYTES_PER_SEC = 44_100 * 2 * 2 * 6
 _FREE_SPACE_MARGIN = 500 * 1024 * 1024
 
+_FILE_TYPES = {
+    ".mid": "audio/midi",
+    ".gp5": "application/x-guitar-pro",
+    ".musicxml": "application/vnd.recordare.musicxml+xml",
+    ".pdf": "application/pdf",
+}
+
 _HTTP_MESSAGES = {404: "찾을 수 없습니다.", 405: "지원하지 않는 요청입니다."}
 
 
 def create_app(
-    settings: Settings | None = None, command: CommandBuilder = worker_command
+    settings: Settings | None = None,
+    command: CommandBuilder = worker_command,
+    transcribe: TranscriptionCommand = transcription_command,
 ) -> FastAPI:
     settings = settings or Settings()
     store = ProjectStore(settings.projects_dir)
     hub = ProgressHub()
-    jobs = JobQueue(store, hub, settings, command)
+    jobs = JobQueue(store, hub, settings, command, transcribe)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -107,6 +128,33 @@ def create_app(
         if not path.is_file():
             raise HTTPException(404, "스템 파일이 없습니다.")
         return FileResponse(path, media_type="audio/wav")
+
+    @app.get("/api/projects/{project_id}/files/{file_id}")
+    def get_file(project_id: str, file_id: str) -> FileResponse:
+        project = store.load(project_id)
+        file = next((item for item in [*project.midi, *project.scores] if item.id == file_id), None)
+        if file is None:
+            raise HTTPException(404, "파일을 찾을 수 없습니다.")
+        if file.path is None:
+            raise HTTPException(404, file.reason or "만들지 못한 파일입니다.")
+        path = store.folder(project_id) / file.path
+        if not path.is_file():
+            raise HTTPException(404, "파일이 없습니다. 미디와 악보를 다시 만들어 주세요.")
+        return FileResponse(
+            path,
+            media_type=_FILE_TYPES[path.suffix],
+            filename=f"{project.title} - {file.name}{path.suffix}",
+        )
+
+    @app.post("/api/projects/{project_id}/transcription", status_code=202)
+    async def start_transcription(project_id: str) -> Project:
+        project = store.load(project_id)
+        if project.processing.status != "completed":
+            raise HTTPException(409, "음원 분리와 분석이 끝난 뒤에 만들 수 있습니다.")
+        if project.transcription.status in UNFINISHED_TRANSCRIPTION:
+            raise HTTPException(409, "이미 만들고 있습니다.")
+        jobs.enqueue_transcription(project)
+        return project
 
     @app.post("/api/projects", status_code=201)
     async def upload_project(request: Request, filename: str) -> Project:

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { MixerEngine } from "@/audio/engine";
 import { fetchProject, fetchStem, ServerError } from "@/서버연결/api";
-import type { Project } from "@/서버연결/types";
+import type { Project, Transcription } from "@/서버연결/types";
 import { Mixer } from "./mixer";
 
 type LoadState =
@@ -12,7 +12,12 @@ type LoadState =
 
 const INITIAL: LoadState = { status: "loading", count: 0, total: 6 };
 
-export function SongLoader({ songId }: { songId: string }) {
+interface Props {
+  songId: string;
+  transcription: Transcription;
+}
+
+export function SongLoader({ songId, transcription }: Props) {
   const [state, setState] = useState<LoadState>(INITIAL);
   const [attempt, setAttempt] = useState(0);
 
@@ -54,7 +59,9 @@ export function SongLoader({ songId }: { songId: string }) {
     };
   }, [songId, attempt]);
 
-  if (state.status === "ready") return <Mixer project={state.project} engine={state.engine} />;
+  if (state.status === "ready") {
+    return <Mixer project={state.project} engine={state.engine} transcription={transcription} />;
+  }
   if (state.status === "failed") {
     return (
       <div role="alert" className="m-auto text-center">

@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 StemId = Literal["vocals", "drums", "bass", "guitar", "piano", "other"]
 
@@ -24,9 +24,15 @@ STEM_NAMES: dict[StemId, str] = {
     "other": "그 외",
 }
 
+TechniqueKind = Literal[
+    "bend", "release", "slide", "vibrato", "hammer_on", "pull_off", "palm_mute", "ghost"
+]
+LinkKind = Literal["slide", "hammer_on", "pull_off"]
+
 ProcessingStatus = Literal["queued", "separating", "analyzing", "completed", "failed"]
 
 UNFINISHED_STATUSES: frozenset[str] = frozenset({"queued", "separating", "analyzing"})
+UNFINISHED_TRANSCRIPTION: frozenset[str] = frozenset({"queued", "running"})
 
 
 def utc_now() -> datetime:
@@ -89,18 +95,85 @@ class Analysis(SchemaModel):
     key: MusicalKey
 
 
-class MidiFile(SchemaModel):
+class NoteTechnique(SchemaModel):
+    kind: TechniqueKind
+    start_sec: float
+    end_sec: float
+    # 소리에서 얻은 근거가 얼마나 뚜렷한지(0~1)
+    confidence: float
+    # 벤딩으로 올라간 폭이나 비브라토의 깊이(반음)
+    semitones: float = 0.0
+
+
+class PerformedNote(SchemaModel):
+    """음표 하나. 시각은 원곡 기준의 실제 초입니다.
+
+    악보, 타브, 미디는 모두 이 값에서 만듭니다. 음높이 곡선은 `pitch`에서 벗어난 반음으로
+    적어, 음을 옮기거나 이조해도 그대로 쓸 수 있습니다.
+    """
+
+    id: int
+    start_sec: float
+    end_sec: float
+    pitch: int = Field(ge=0, le=127)
+    velocity: int = Field(ge=1, le=127)
+    # (시각, 벗어난 반음). 비어 있으면 음높이가 변하지 않습니다.
+    pitch_curve: list[tuple[float, float]] = Field(default_factory=list)
+    techniques: list[NoteTechnique] = Field(default_factory=list)
+    # 앞 음에서 새로 튕기지 않고 이어지는 방법
+    link: LinkKind | None = None
+    # 0이 가장 높은 줄
+    string: int | None = None
+    fret: int | None = None
+    hand: Literal["left", "right"] | None = None
+
+    def technique(self, kind: TechniqueKind) -> NoteTechnique | None:
+        return next((item for item in self.techniques if item.kind == kind), None)
+
+
+class PedalPress(SchemaModel):
+    start_sec: float
+    end_sec: float
+    confidence: float
+
+
+class Performance(SchemaModel):
+    """악기 하나의 연주 내용."""
+
     stem_id: StemId
-    path: str
+    notes: list[PerformedNote] = Field(default_factory=list)
+    pedal: list[PedalPress] = Field(default_factory=list)
+    # 음표가 없다면 그 이유
+    empty_reason: str | None = None
 
 
-class ScoreFile(SchemaModel):
+class ExportedFile(SchemaModel):
+    id: str
     name: str
-    format: Literal["musicxml", "pdf"]
-    path: str
+    # 전체를 담은 파일이면 null
+    stem_id: StemId | None = None
+    # 만들지 못했다면 path가 null이고 reason에 이유가 있습니다.
+    path: str | None = None
+    reason: str | None = None
+
+
+class MidiFile(ExportedFile):
+    note_count: int = 0
+    # 0이 아닌 피치 벤드 메시지 수
+    pitch_bend_count: int = 0
+    # 페달을 밟은 횟수(CC64)
+    sustain_count: int = 0
+    # GM 드럼 번호별 타격 수
+    drum_counts: dict[int, int] = Field(default_factory=dict)
+
+
+class ScoreFile(ExportedFile):
+    format: Literal["gp5", "musicxml", "pdf"]
 
 
 class SongFormMarker(SchemaModel):
+    # 이름이나 위치를 고쳐도 바뀌지 않아, 다른 제품의 큐가 이 구간을 가리킬 수 있습니다.
+    id: str
     cue_id: str | None = None
     time_sec: float
     label: str
@@ -119,8 +192,19 @@ class Processing(SchemaModel):
     analysis_sec: float | None = None
 
 
+class Transcription(SchemaModel):
+    """미디와 악보 만들기의 진행 상태. 믹서는 이 작업이 끝나지 않아도 쓸 수 있습니다."""
+
+    status: Literal["none", "queued", "running", "completed", "failed"] = "none"
+    progress: int = Field(default=0, ge=0, le=100)
+    message: str = ""
+    error: str | None = None
+    seconds: float | None = None
+
+
 class Project(SchemaModel):
-    schema_version: Literal[1] = SCHEMA_VERSION
+    # 버전 1 파일은 그 뒤에 늘어난 칸이 기본값으로 채워집니다.
+    schema_version: Literal[1, 2] = SCHEMA_VERSION
     id: str
     cue_id: str | None = None
     title: str
@@ -132,11 +216,13 @@ class Project(SchemaModel):
     tempo_map: list[TempoPoint] = Field(default_factory=list)
     beats: list[Beat] = Field(default_factory=list)
     chords: list[Chord] = Field(default_factory=list)
-    # 아래 세 칸은 이후 단계에서 채웁니다.
+    performances: list[Performance] = Field(default_factory=list)
     midi: list[MidiFile] = Field(default_factory=list)
     scores: list[ScoreFile] = Field(default_factory=list)
+    # 3단계에서 채웁니다.
     song_form: list[SongFormMarker] = Field(default_factory=list)
     processing: Processing = Field(default_factory=Processing)
+    transcription: Transcription = Field(default_factory=Transcription)
 
 
 class ProjectSummary(SchemaModel):
@@ -145,6 +231,7 @@ class ProjectSummary(SchemaModel):
     created_at: datetime
     duration_sec: float
     processing: Processing
+    transcription: Transcription
 
     @classmethod
     def from_project(cls, project: Project) -> ProjectSummary:
@@ -155,4 +242,5 @@ class ProjectSummary(SchemaModel):
             duration_sec=project.audio.duration_sec,
             # 보내기를 기다리는 동안 작업이 값을 바꿔도 이 소식의 내용은 그대로여야 합니다.
             processing=project.processing.model_copy(),
+            transcription=project.transcription.model_copy(),
         )

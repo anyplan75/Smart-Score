@@ -12,7 +12,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from .schema import Project, utc_now
+from .schema import SCHEMA_VERSION, Project, utc_now
 
 logger = logging.getLogger("scoreforge.storage")
 
@@ -82,6 +82,7 @@ def load_project(folder: Path) -> Project:
 def save_project(folder: Path, project: Project) -> None:
     """쓰는 도중 꺼져도 파일이 깨지지 않게 임시 파일에 쓴 뒤 바꿉니다."""
     project.updated_at = utc_now()
+    project.schema_version = SCHEMA_VERSION
     path = folder / PROJECT_FILE
     temporary = path.with_suffix(".json.tmp")
     temporary.write_text(project.model_dump_json(indent=2), encoding="utf-8")
