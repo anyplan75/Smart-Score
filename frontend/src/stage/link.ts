@@ -34,6 +34,7 @@ export class Link {
   private readonly asked = new Map<number, number>();
   private pings = 0;
   private heard = 0;
+  private watched = 0;
   private status: LinkStatus = "connecting";
   private stopped = true;
 
@@ -77,7 +78,7 @@ export class Link {
     this.drop();
     const socket = new WebSocket(this.options.url());
     this.socket = socket;
-    this.heard = deviceTime();
+    this.heard = this.watched = deviceTime();
     this.pinger = setInterval(() => this.watch(), PING_MS);
     socket.onopen = () => {
       this.heard = deviceTime();
@@ -111,7 +112,11 @@ export class Link {
   }
 
   private watch(): void {
-    if (deviceTime() - this.heard > SILENCE_SEC) this.lose();
+    const now = deviceTime();
+    // 악보를 그리느라 화면이 멈춰 있었으면 도착한 답을 아직 읽지 못했을 뿐이므로 한 번 더 기다립니다.
+    const stalled = now - this.watched > (PING_MS / 1000) * 1.5;
+    this.watched = now;
+    if (!stalled && now - this.heard > SILENCE_SEC) this.lose();
     else this.ping();
   }
 

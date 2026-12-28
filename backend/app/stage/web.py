@@ -155,6 +155,8 @@ def create_member_app(
         if ".." in target or not (target in _PAGES or target.startswith(_FOLDERS)):
             raise HTTPException(404, "찾을 수 없습니다.")
         headers = {name: value for name, value in request.headers.items() if name in _ASKED}
+        # 적지 않으면 httpx가 압축을 청해, 압축을 모르는 브라우저에도 압축본이 갑니다.
+        headers.setdefault("accept-encoding", "identity")
         try:
             answer = await pages.send(
                 pages.build_request("GET", target, headers=headers), stream=True

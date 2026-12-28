@@ -87,6 +87,10 @@ class StageServer:
         async with self._lock:
             if self.hub.session is None:
                 return
+            # uvicorn은 다음 점검 때에야 문을 닫으므로, 새 접속은 여기서 먼저 막습니다.
+            for server, _ in self._running:
+                for door in server.servers:
+                    door.close()
             self.hub.show_host({})
             self.hub.end()
             await self._stop()

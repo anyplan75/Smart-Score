@@ -7,7 +7,11 @@ export function Notice({ children, onClose }: { children: React.ReactNode; onClo
     >
       <span>{children}</span>
       {onClose && (
-        <button type="button" onClick={onClose} className="h-11 rounded-lg bg-raised px-5 font-bold">
+        <button
+          type="button"
+          onClick={onClose}
+          className="h-11 shrink-0 rounded-lg bg-raised px-5 font-bold whitespace-nowrap"
+        >
           닫기
         </button>
       )}
