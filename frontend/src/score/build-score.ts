@@ -12,6 +12,8 @@ export function buildScore(
   at: AlphaTabModule,
   view: ScoreView,
   settings: AlphaTab.Settings,
+  /** 타브 숫자를 음표와 다른 색으로 적을 때의 색 */
+  fretColor: string | null,
 ): AlphaTab.model.Score {
   const { model } = at;
   const score = new model.Score();
@@ -27,7 +29,7 @@ export function buildScore(
     score.addTrack(track);
     // 기타와 베이스는 보표 하나에 오선과 타브를 함께 그립니다.
     const staves = part.strings.length > 0 ? part.staves.slice(0, 1) : part.staves;
-    for (const staff of staves) track.addStaff(buildStaff(at, view, part, staff));
+    for (const staff of staves) track.addStaff(buildStaff(at, view, part, staff, fretColor));
   }
   score.finish(settings);
   return score;
@@ -38,7 +40,9 @@ function buildStaff(
   view: ScoreView,
   part: ScorePart,
   source: ScoreStaff,
+  fretColor: string | null,
 ): AlphaTab.model.Staff {
+  const fretStyle = fretColor && model.Color.fromJson(fretColor);
   const staff = new model.Staff();
   const fretted = part.strings.length > 0;
   staff.isPercussion = source.kind === "drums";
@@ -90,6 +94,10 @@ function buildStaff(
       // alphaTab은 가장 낮은 줄을 1번으로 셉니다.
       note.string = part.strings.length - source.string;
       note.fret = source.fret;
+      if (fretStyle) {
+        note.style = new model.NoteStyle();
+        note.style.colors.set(model.NoteSubElement.GuitarTabFretNumber, fretStyle);
+      }
     } else {
       note.octave = Math.floor(source.pitch / 12);
       note.tone = source.pitch % 12;

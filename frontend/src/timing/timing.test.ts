@@ -24,6 +24,34 @@ test("시계는 멈춘 동안 그대로이고, 시작하면 바깥 시계와 함
   assert.equal(clock.songAt(103), 15);
 });
 
+test("구간을 되풀이하면 끝에서 처음으로 돌아가고, 오래 돌아도 밀리지 않는다", () => {
+  const clock = new PlaybackClock();
+  clock.start(100, 1, { from: 2, to: 4 });
+  assert.equal(clock.songAt(100.5), 1.5);
+  assert.equal(clock.songAt(103), 2);
+  assert.equal(clock.songAt(104.5), 3.5);
+  assert.equal(clock.songAt(103 + 2 * 5000 + 0.25), 2.25);
+});
+
+test("되풀이할 때 앞을 보면 구간 처음으로 이어진다", () => {
+  const grid = new BeatGrid(beats(12, 0.5, 4), [], FOUR);
+  const loop = { from: 1, to: 3 };
+  assert.equal(grid.ahead(1.5, 2, loop), 2.5);
+  assert.equal(grid.ahead(2.5, 2, loop), 1.5);
+});
+
+test("박자가 바뀌면 세는 수도 바뀌고, 첫 박 전에는 세지 않는다", () => {
+  const times = Array.from({ length: 7 }, (_, index) => ({
+    time_sec: 1 + index / 2,
+    position: index < 4 ? index + 1 : index - 3,
+  }));
+  const grid = new BeatGrid(times, [{ ...FOUR, time_sec: 1 }, { numerator: 3, denominator: 4, time_sec: 3 }], FOUR);
+  assert.equal(grid.countAt(0.5), null);
+  assert.deepEqual(grid.countAt(2.6), { position: 4, count: 4 });
+  assert.deepEqual(grid.countAt(3), { position: 1, count: 3 });
+  assert.equal(grid.countAt(4.6), null);
+});
+
 test("빠르기가 바뀌는 곡에서도 정한 박 수만큼 앞을 본다", () => {
   const times = [0, 1, 2, 2.5, 3, 3.5];
   const grid = new BeatGrid(

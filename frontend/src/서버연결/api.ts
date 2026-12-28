@@ -71,12 +71,13 @@ export async function fetchVoice(word: string, fast: boolean): Promise<ArrayBuff
 
 export async function fetchScore(
   projectId: string,
-  stemId: StemId,
+  stems: readonly StemId[],
   capo: number,
   tuning: TuningName,
   signal: AbortSignal,
 ): Promise<ScoreView> {
-  const query = new URLSearchParams({ stem: stemId, capo: String(capo), tuning });
+  const query = new URLSearchParams({ capo: String(capo), tuning });
+  for (const stem of stems) query.append("stem", stem);
   const response = await request(`/api/projects/${projectId}/score?${query}`, { signal });
   return response.json();
 }

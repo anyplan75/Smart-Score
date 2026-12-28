@@ -9,16 +9,35 @@ export interface InstrumentSetup {
   tuning: TuningName;
 }
 
+/** 무대에서 연주 위치를 잘 보이게 하는 기능. 하나씩 켜고 끕니다. */
+export interface StageSettings {
+  /** 현재 마디 음영과 굵은 진행 막대 */
+  bar: boolean;
+  /** 지나간 마디를 흐리게 */
+  focus: boolean;
+  /** 줄이나 구간이 바뀌기 한 마디 전 알림 */
+  notice: boolean;
+  /** 맨 위 박자 표시등 */
+  lights: boolean;
+  /** 고대비 색 */
+  contrast: boolean;
+}
+
 /** 이 기기에만 저장하는 설정. 곡 자료(project.json)에는 넣지 않습니다. */
 export interface DeviceSettings {
   /** 악보를 다음 부분보다 몇 박 먼저 넘길지 */
   turnBeats: number;
   /** "곡 번호/악기"마다의 카포와 조율 */
   setups: Record<string, InstrumentSetup>;
+  stage: StageSettings;
 }
 
 const KEY = "scoreforge.device-settings";
-const DEFAULTS: DeviceSettings = { turnBeats: 2, setups: {} };
+const DEFAULTS: DeviceSettings = {
+  turnBeats: 2,
+  setups: {},
+  stage: { bar: true, focus: true, notice: true, lights: true, contrast: true },
+};
 export const MAX_TURN_BEATS = 8;
 export const STANDARD_SETUP: InstrumentSetup = { capo: 0, tuning: "standard" };
 
@@ -28,7 +47,8 @@ const listeners = new Set<() => void>();
 function read(): DeviceSettings {
   if (current === null) {
     try {
-      current = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
+      const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+      current = { ...DEFAULTS, ...saved, stage: { ...DEFAULTS.stage, ...saved.stage } };
     } catch {
       // 저장소를 쓸 수 없거나 내용이 깨졌으면 기본값으로 시작합니다.
       current = DEFAULTS;

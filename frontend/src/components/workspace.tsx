@@ -4,6 +4,7 @@ import { type BandEngine, type OutputMode, PlaybackError } from "@/audio/engine"
 import { dbToGain, faderToDb, type Mix, trackGains, type TrackMix, UNITY_FADER } from "@/audio/mix";
 import type { SongSession } from "@/session/song-session";
 import type { StemId, Transcription } from "@/서버연결/types";
+import { useDeviceSettings } from "@/설정/device-settings";
 import { isTyping } from "./controls";
 import { ExportPanel } from "./export-panel";
 import { LiveBar, type View } from "./live-bar";
@@ -11,6 +12,7 @@ import { Mixer } from "./mixer";
 import { NoteEditor } from "./note-editor";
 import { Notice } from "./notice";
 import { ScorePanel } from "./score-panel";
+import { StageBar } from "./stage-bar";
 import { Timeline } from "./timeline";
 import { TransportBar } from "./transport-bar";
 
@@ -31,6 +33,8 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
   const { engine } = session;
   const state = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
   const { project, grid, midiReady, guide } = state;
+  const { stage } = useDeviceSettings();
+  const noticeRef = useRef<string | null>(null);
   const [mix, setMix] = useState<Mix>(
     () => Object.fromEntries(project.stems.map((stem) => [stem.id, INITIAL_TRACK])) as Mix,
   );
@@ -39,6 +43,8 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
   const [output, setOutput] = useState<OutputMode>("stereo");
   const [view, setView] = useState<View>("wave");
   const [mixerOpen, setMixerOpen] = useState(true);
+  /** 단추 줄을 숨기고 악보를 크게 봅니다. */
+  const [large, setLarge] = useState(false);
   const [exporting, setExporting] = useState(false);
   const closeExport = useCallback(() => setExporting(false), []);
   const playing = useSyncExternalStore(engine.subscribe, engine.isPlaying, () => false);
@@ -79,6 +85,7 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
 
   return (
     <>
+      {view === "score" && <StageBar grid={grid} engine={engine} stage={stage} noticeRef={noticeRef} />}
       {state.error && <Notice onClose={() => session.dismissError()}>{state.error}</Notice>}
       <TransportBar
         project={project}
@@ -88,8 +95,9 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
         onPlay={() => void startPlayback(session)}
         exporting={exporting}
         onExport={() => setExporting((open) => !open)}
+        onShrink={large ? () => setLarge(false) : undefined}
       />
-      <LiveBar
+      {!large && (<LiveBar
         session={session}
         state={state}
         onOpenList={onOpenList}
@@ -101,12 +109,14 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
         onClick={setClick}
         output={output}
         onOutput={setOutput}
-      />
+      />)}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {view === "wave" && <Timeline stems={project.stems} engine={engine} gains={gains} />}
-        {view === "score" && <ScorePanel project={project} grid={grid} engine={engine} />}
+        {view === "wave" && (
+          <Timeline stems={project.stems} engine={engine} gains={gains} loop={engine.loop} />
+        )}
+        {view === "score" && <ScorePanel session={session} state={state} noticeRef={noticeRef} large={large} onEnlarge={() => setLarge(true)} />}
         {view === "edit" && <NoteEditor session={session} state={state} />}
-        {mixerOpen && (
+        {mixerOpen && !large && (
           <Mixer
             project={project}
             engine={engine}

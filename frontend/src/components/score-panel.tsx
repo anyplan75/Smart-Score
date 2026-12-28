@@ -1,55 +1,46 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
-import { useEffect, useState } from "react";
-import type { BandEngine } from "@/audio/engine";
-import type { BeatGrid } from "@/timing/beat-grid";
+import { useCallback, useEffect, useState } from "react";
+import type { SessionState, SongSession } from "@/session/song-session";
 import { fetchScore, ServerError } from "@/서버연결/api";
-import type { Project, ScoreView, StemId, TuningName } from "@/서버연결/types";
+import type { Project, ScoreView, StemId } from "@/서버연결/types";
 import {
   changeSettings,
   type InstrumentSetup,
-  MAX_TURN_BEATS,
   STANDARD_SETUP,
   useDeviceSettings,
 } from "@/설정/device-settings";
-import { Select, Stepper } from "./controls";
+import { Button } from "./controls";
 import { PartPicker, usablePart } from "./part-picker";
-import { ScoreSheet } from "./score-sheet";
+import { ScoreSettings } from "./score-settings";
+import { ScoreSheet, type StageNotice } from "./score-sheet";
 
-const HIGHEST_CAPO = 7;
-const TUNINGS: Partial<Record<StemId, readonly (readonly [TuningName, string])[]>> = {
-  guitar: [
-    ["standard", "표준"],
-    ["half_down", "반음 내림"],
-    ["whole_down", "온음 내림"],
-    ["drop_d", "드롭 D"],
-    ["drop_c", "드롭 C"],
-    ["dadgad", "DADGAD"],
-  ],
-  bass: [
-    ["standard", "표준"],
-    ["half_down", "반음 내림"],
-    ["whole_down", "온음 내림"],
-    ["drop_d", "드롭 D"],
-    ["drop_c", "드롭 C"],
-    ["five", "5현"],
-  ],
+const PART_NAMES: Partial<Record<StemId, string>> = {
+  guitar: "기타 타브",
+  bass: "베이스 타브",
+  piano: "건반",
 };
 
 interface Props {
-  project: Project;
-  grid: BeatGrid;
-  engine: BandEngine;
+  session: SongSession;
+  state: SessionState;
+  noticeRef: StageNotice;
+  large: boolean;
+  onEnlarge: () => void;
 }
 
-export function ScorePanel({ project, grid, engine }: Props) {
+export function ScorePanel({ session, state, noticeRef, large, onEnlarge }: Props) {
+  const { engine } = session;
+  const { project, grid, marks, looping } = state;
   const settings = useDeviceSettings();
-  const [wanted, setWanted] = useState<StemId>("guitar");
-  const stem = usablePart(project, wanted);
+  const [wanted, setWanted] = useState<StemId | "all">("guitar");
+  const [opened, setOpened] = useState(false);
+  const close = useCallback(() => setOpened(false), []);
+  const single = usablePart(project, wanted === "all" ? "guitar" : wanted);
+  const stem = wanted === "all" ? null : single;
   const setupKey = `${project.id}/${stem}`;
   const setup = settings.setups[setupKey] ?? STANDARD_SETUP;
-  const { view, error } = useScore(project, stem, setup);
-  const tunings = stem ? TUNINGS[stem] : undefined;
-  const unplayable = view?.parts[0]?.unplayable ?? 0;
+  const { view, error } = useScore(project, wanted === "all" ? "all" : single, setup);
+  const unplayable = stem ? (view?.parts[0]?.unplayable ?? 0) : 0;
 
   const changeSetup = (change: Partial<InstrumentSetup>) =>
     changeSettings((current) => ({
@@ -57,80 +48,89 @@ export function ScorePanel({ project, grid, engine }: Props) {
       setups: { ...current.setups, [setupKey]: { ...setup, ...change } },
     }));
 
-  if (!stem) {
+  if (!single) {
     return <p className="m-auto text-xl text-dim">악보에 적을 음이 없습니다.</p>;
   }
   return (
     <section aria-label="악보" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-b border-line px-4 py-2">
-        <PartPicker project={project} selected={stem} onSelect={setWanted} />
-        {tunings && (
-          <>
-            <Stepper
-              label="카포"
-              width="w-8"
-              value={setup.capo}
-              down={{
-                label: "카포 내리기",
-                disabled: setup.capo <= 0,
-                onClick: () => changeSetup({ capo: setup.capo - 1 }),
-              }}
-              up={{
-                label: "카포 올리기",
-                disabled: setup.capo >= HIGHEST_CAPO,
-                onClick: () => changeSetup({ capo: setup.capo + 1 }),
-              }}
-            />
-            <Select
-              label="조율"
-              value={setup.tuning}
-              options={tunings}
-              onChange={(tuning) => changeSetup({ tuning })}
-            />
-          </>
-        )}
-        <Stepper
-          label="먼저 넘김"
-          width="w-12"
-          value={`${settings.turnBeats}박`}
-          down={{
-            label: "늦게 넘기기",
-            disabled: settings.turnBeats <= 0,
-            onClick: () => changeSettings((now) => ({ ...now, turnBeats: now.turnBeats - 1 })),
-          }}
-          up={{
-            label: "일찍 넘기기",
-            disabled: settings.turnBeats >= MAX_TURN_BEATS,
-            onClick: () => changeSettings((now) => ({ ...now, turnBeats: now.turnBeats + 1 })),
-          }}
+      {!large && (
+      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2">
+        <PartPicker
+          project={project}
+          selected={stem}
+          names={PART_NAMES}
+          onSelect={setWanted}
+          all={{ on: wanted === "all", onSelect: () => setWanted("all") }}
         />
+        <div role="group" aria-label="구간 반복" className="flex gap-2">
+          <Button on={marks.a !== null} aria-label="여기를 A로" onClick={() => session.mark("a")}>
+            A
+          </Button>
+          <Button on={marks.b !== null} aria-label="여기를 B로" onClick={() => session.mark("b")}>
+            B
+          </Button>
+          <Button
+            on={looping}
+            color="bg-solo"
+            disabled={marks.a === null || marks.b === null}
+            onClick={() => session.setLooping(!looping)}
+          >
+            반복
+          </Button>
+        </div>
+        <Button on={opened} onClick={() => setOpened((now) => !now)}>
+          설정
+        </Button>
+        <Button
+          onClick={() => {
+            setOpened(false);
+            onEnlarge();
+          }}
+        >
+          크게
+        </Button>
+        {stem && setup.capo > 0 && <strong className="text-lg text-solo">카포 {setup.capo}</strong>}
         {unplayable > 0 && (
           <strong role="status" className="text-lg text-mute">
             연주 불가 {unplayable}개
           </strong>
         )}
       </div>
-      {error && (
-        <p role="alert" className="m-auto text-xl text-mute">
-          {error}
-        </p>
       )}
-      {!error && view && (
-        <ScoreSheet view={view} grid={grid} engine={engine} turnBeats={settings.turnBeats} />
-      )}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {opened && (
+          <ScoreSettings stem={stem} setup={setup} onSetup={changeSetup} onClose={close} />
+        )}
+        {error && (
+          <p role="alert" className="m-auto text-xl text-mute">
+            {error}
+          </p>
+        )}
+        {!error && view && (
+          <ScoreSheet
+            view={view}
+            grid={grid}
+            engine={engine}
+            turnBeats={settings.turnBeats}
+            stage={settings.stage}
+            noticeRef={noticeRef}
+          />
+        )}
+      </div>
     </section>
   );
 }
 
-function useScore(project: Project, stem: StemId | null, { capo, tuning }: InstrumentSetup) {
+function useScore(project: Project, part: StemId | "all" | null, { capo, tuning }: InstrumentSetup) {
   const [result, setResult] = useState<{ view: ScoreView | null; error: string | null }>({
     view: null,
     error: null,
   });
   useEffect(() => {
-    if (!stem) return;
+    if (!part) return;
     const abort = new AbortController();
-    fetchScore(project.id, stem, capo, tuning, abort.signal)
+    const stems = part === "all" ? project.performances.map((item) => item.stem_id) : [part];
+    fetchScore(project.id, stems, capo, tuning, abort.signal)
       .then((view) => setResult({ view, error: null }))
       .catch((reason) => {
         if (abort.signal.aborted) return;
@@ -139,6 +139,6 @@ function useScore(project: Project, stem: StemId | null, { capo, tuning }: Instr
       });
     return () => abort.abort();
     // project는 고친 내용이 저장될 때마다 새 값으로 바뀝니다.
-  }, [project, stem, capo, tuning]);
+  }, [project, part, capo, tuning]);
   return result;
 }

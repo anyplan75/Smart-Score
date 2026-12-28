@@ -14,12 +14,14 @@ interface Props {
   onPlay: () => void;
   exporting: boolean;
   onExport: () => void;
+  /** 악보를 크게 보는 중이면 원래 크기로 되돌립니다. */
+  onShrink?: () => void;
 }
 
 const MODES = { major: "장조", minor: "단조" };
 
 export function TransportBar(props: Props) {
-  const { project, grid, engine, playing, onPlay, exporting, onExport } = props;
+  const { project, grid, engine, playing, onPlay, exporting, onExport, onShrink } = props;
   const time = useRef<HTMLSpanElement>(null);
   const bpm = useRef<HTMLSpanElement>(null);
   const meter = useRef<HTMLSpanElement>(null);
@@ -87,11 +89,11 @@ export function TransportBar(props: Props) {
       </dl>
       <button
         type="button"
-        aria-pressed={exporting}
-        onClick={onExport}
+        aria-pressed={onShrink ? undefined : exporting}
+        onClick={onShrink ?? onExport}
         className="h-16 shrink-0 rounded-xl bg-raised px-5 text-lg font-bold aria-pressed:bg-ink aria-pressed:text-stage"
       >
-        내보내기
+        {onShrink ? "작게" : "내보내기"}
       </button>
     </header>
   );

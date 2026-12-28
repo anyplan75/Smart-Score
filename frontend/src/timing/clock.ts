@@ -1,5 +1,11 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 
+/** 되풀이하는 구간. from부터 to 바로 앞까지(초) */
+export interface Loop {
+  from: number;
+  to: number;
+}
+
 /**
  * 재생 시계. 바깥 시계의 시각과 곡 위치를 이어 줍니다.
  *
@@ -10,15 +16,17 @@ export class PlaybackClock {
   private outside = 0;
   private song = 0;
   private active = false;
+  private loop: Loop | null = null;
 
   get running(): boolean {
     return this.active;
   }
 
   /** 바깥 시계가 outsideTime일 때 곡의 songTime이 울리도록 맞춥니다. */
-  start(outsideTime: number, songTime: number): void {
+  start(outsideTime: number, songTime: number, loop: Loop | null = null): void {
     this.outside = outsideTime;
     this.song = songTime;
+    this.loop = loop;
     this.active = true;
   }
 
@@ -29,6 +37,9 @@ export class PlaybackClock {
 
   songAt(outsideTime: number): number {
     if (!this.active) return this.song;
-    return this.song + Math.max(0, outsideTime - this.outside);
+    const time = this.song + Math.max(0, outsideTime - this.outside);
+    if (!this.loop || time < this.loop.to) return time;
+    const { from, to } = this.loop;
+    return from + ((time - from) % (to - from));
   }
 }
