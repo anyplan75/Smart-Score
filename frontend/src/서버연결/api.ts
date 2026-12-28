@@ -141,6 +141,44 @@ export async function saveSetlist(songs: readonly string[]): Promise<void> {
   });
 }
 
+export interface RuntimeStatus {
+  choice: "auto" | "precision" | "compat";
+  mode: "precision" | "compat";
+  mode_name: string;
+  recommended: "precision" | "compat";
+  device: string;
+  gpu: string | null;
+  cores: number;
+  ram_gb: number;
+  models: { state: string; progress: number; message: string; error: string | null };
+}
+
+export interface LicenseCatalog {
+  notice: string;
+  items: { name: string; source: string; license: string; note: string }[];
+}
+
+export async function fetchRuntime(): Promise<RuntimeStatus> {
+  return (await request("/api/runtime")).json();
+}
+
+export async function saveRuntime(choice: RuntimeStatus["choice"]): Promise<RuntimeStatus> {
+  const response = await request("/api/runtime", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ choice }),
+  });
+  return response.json();
+}
+
+export async function retryModels(): Promise<void> {
+  await request("/api/runtime/models", { method: "POST" });
+}
+
+export async function fetchLicenses(): Promise<LicenseCatalog> {
+  return (await request("/api/licenses")).json();
+}
+
 /** 진행률을 실시간으로 받습니다. 연결이 끊기면 다시 연결하고, 연결될 때마다 전체 상태를 받습니다. */
 export function watchSongs(
   onSong: (song: SongSummary) => void,

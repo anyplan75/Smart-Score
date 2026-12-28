@@ -14,6 +14,7 @@ from demucs.api import Separator
 from demucs.audio import convert_audio
 
 from .device import DeviceRun, run_with_fallback
+from .runtime import COMPAT_SEGMENT_SEC, Mode
 from .schema import STEM_NAMES, Stem, StemId
 
 logger = logging.getLogger("scoreforge.separation")
@@ -29,8 +30,12 @@ def separate(
     requested_device: str,
     on_progress: Callable[[float], None],
     on_device: Callable[[str, str | None], None],
+    mode: Mode = "precision",
 ) -> DeviceRun[list[Stem]]:
-    """스템을 WAV로 저장합니다. 진행률은 0~1로 알려 줍니다."""
+    """스템을 WAV로 저장합니다. 진행률은 0~1로 알려 줍니다.
+
+    일반 호환 모드는 소리를 짧은 구간으로 나눠 메모리를 덜 씁니다.
+    """
     samples, sample_rate = soundfile.read(str(source), dtype="float32", always_2d=True)
 
     def run(device: str) -> tuple[dict[str, torch.Tensor], int]:
@@ -43,7 +48,12 @@ def separate(
                 on_progress(furthest)
 
         # 가속 장치에서 실패한 모델은 그 장치에 남아 있어 CPU에서 다시 쓸 수 없으므로 매번 새로 만듭니다.
-        model = Separator(MODEL_NAME, device=device, callback=report)
+        # 일반 호환 모드는 구간을 짧게 나눠 한 번에 올리는 양을 줄입니다.
+        options: dict[str, object] = {"device": device, "callback": report, "split": True}
+        if mode == "compat":
+            options["segment"] = COMPAT_SEGMENT_SEC
+            options["jobs"] = 1
+        model = Separator(MODEL_NAME, **options)
         audio = convert_audio(
             torch.from_numpy(samples.T), sample_rate, model.samplerate, model.audio_channels
         )

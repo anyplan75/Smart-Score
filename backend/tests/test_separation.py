@@ -14,7 +14,7 @@ class StickySeparator:
     samplerate = 44_100
     audio_channels = 2
 
-    def __init__(self, name: str, device: str, callback) -> None:
+    def __init__(self, name: str, device: str, callback, **_options: object) -> None:
         self.stuck = device == "mps"
         self.callback = callback
 
