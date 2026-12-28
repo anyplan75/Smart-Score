@@ -28,6 +28,9 @@ export interface SessionState {
   /** 미디 소리가 준비된 악기 */
   midiReady: ReadonlySet<StemId>;
   guide: "off" | "loading" | "on";
+  /** 되풀이할 구간의 처음과 끝(초). 아직 정하지 않았으면 null */
+  marks: { a: number | null; b: number | null };
+  looping: boolean;
   error: string | null;
 }
 
@@ -57,6 +60,8 @@ export class SongSession {
       canRedo: false,
       midiReady: new Set(),
       guide: "off",
+      marks: { a: null, b: null },
+      looping: false,
       error: null,
     };
     this.updateCues();
@@ -111,6 +116,31 @@ export class SongSession {
       () => this.redoStack,
       () => this.undoStack,
     );
+  }
+
+  /** 지금 마디의 처음을 A로, 또는 지금 마디의 끝을 B로 정합니다. 둘 다 정해지면 되풀이합니다. */
+  mark(side: "a" | "b"): void {
+    const { grid, marks } = this.state;
+    const index = grid.barAt(this.engine.position());
+    const bar = grid.bars[Math.max(0, index)];
+    if (!bar) return;
+    let { a, b } = marks;
+    if (side === "a") {
+      a = index < 0 ? 0 : bar.start;
+      if (b !== null && b <= a) b = null;
+    } else {
+      b = Math.min(bar.end, this.engine.duration);
+      if (a !== null && a >= b) a = null;
+    }
+    this.set({ marks: { a, b } });
+    this.setLooping(a !== null && b !== null);
+  }
+
+  setLooping(on: boolean): void {
+    const { a, b } = this.state.marks;
+    const loop = on && a !== null && b !== null ? { from: a, to: b } : null;
+    this.engine.setLoop(loop);
+    this.set({ looping: loop !== null });
   }
 
   setKey(semitones: number): void {

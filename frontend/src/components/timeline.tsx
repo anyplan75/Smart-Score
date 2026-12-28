@@ -1,6 +1,7 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import { type PointerEvent, useEffect, useRef } from "react";
 import type { BandEngine } from "@/audio/engine";
+import type { Loop } from "@/timing/clock";
 import type { Stem, StemId } from "@/서버연결/types";
 import { formatTime } from "./format";
 import { TRACK_COLORS } from "./tracks";
@@ -14,9 +15,11 @@ interface Props {
   stems: Stem[];
   engine: BandEngine;
   gains: Record<StemId, number>;
+  /** 되풀이하는 구간 */
+  loop: Loop | null;
 }
 
-export function Timeline({ stems, engine, gains }: Props) {
+export function Timeline({ stems, engine, gains, loop }: Props) {
   const lanes = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
   const dragRatio = useRef<number | null>(null);
@@ -89,6 +92,16 @@ export function Timeline({ stems, engine, gains }: Props) {
             silent={gains[stem.id] === 0}
           />
         ))}
+        {loop && (
+          <div
+            data-testid="loop-range"
+            className="pointer-events-none absolute inset-y-0 border-x-4 border-[#3dbbff] bg-[#3dbbff]/15"
+            style={{
+              left: `${(loop.from / engine.duration) * 100}%`,
+              width: `${((loop.to - loop.from) / engine.duration) * 100}%`,
+            }}
+          />
+        )}
         <div
           ref={playhead}
           data-testid="playhead"

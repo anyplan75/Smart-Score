@@ -1,32 +1,32 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import { lastIndexAt } from "../timing/beat-grid.ts";
 
-/** 악보 한 줄이 화면에서 차지하는 세로 범위 */
-export interface SystemBox {
-  top: number;
-  bottom: number;
+/** 악보의 한 줄이나 한 마디가 스크롤 방향으로 차지하는 범위 */
+export interface Span {
+  from: number;
+  to: number;
 }
 
 /**
- * 화면 맨 위에 둘 줄을 고릅니다.
+ * 화면 맨 앞에 둘 줄(가로 악보에서는 마디)을 고릅니다.
  *
- * playing은 지금 연주하는 줄, ahead는 미리 보여 줄 줄입니다. 넘길 때 연주 중인 줄이 갑자기 사라지지
- * 않도록, 두 줄이 함께 들어가면 연주 중인 줄을 맨 위에 남깁니다.
+ * playing은 지금 연주하는 곳, ahead는 미리 보여 줄 곳입니다. 연주 중인 곳은 언제나 화면에 남깁니다.
+ * 둘이 함께 들어가지 않으면, 함께 들어가는 가장 먼 곳까지만 미리 보여 줍니다.
  */
-export function chooseTop(
-  systems: readonly SystemBox[],
-  height: number,
-  top: number,
+export function chooseFirst(
+  spans: readonly Span[],
+  size: number,
+  first: number,
   playing: number,
   ahead: number,
 ): number {
-  const fits = (from: number, to: number) => systems[to].bottom - systems[from].top <= height;
-  const shown = (index: number) => index === top || (index > top && fits(top, index));
-  // 한 줄만 들어가는 작은 화면에서는 다음 줄로 넘어간 뒤 잠시 앞 줄을 연주합니다.
-  const turned = playing === top - 1 && ahead === top;
-  if (turned || (shown(playing) && shown(ahead))) return top;
-  if (ahead > playing && !fits(playing, ahead)) return shown(playing) || ahead === playing + 1 ? ahead : playing;
-  return playing;
+  const fits = (from: number, to: number) => from === to || spans[to].to - spans[from].from <= size;
+  const shown = (index: number) => index >= first && fits(first, index);
+  let target = ahead;
+  while (target > playing && !fits(playing, target)) target--;
+  if (target < playing && !fits(target, playing)) target = playing;
+  if (shown(playing) && shown(target)) return first;
+  return Math.min(playing, target);
 }
 
 /** 시각마다의 가로 위치. 사이는 고르게 이어 갑니다. */

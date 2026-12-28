@@ -1,5 +1,5 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
-import { PlaybackClock } from "@/timing/clock";
+import { type Loop, PlaybackClock } from "@/timing/clock";
 import { gainToDb, METER_FLOOR_DB, type Source } from "./mix";
 import type { StemId } from "@/서버연결/types";
 
@@ -8,6 +8,9 @@ export const SAMPLE_RATE = 44_100;
 const START_DELAY_SEC = 0.06;
 const RAMP_SEC = 0.012;
 const FADE_SEC = 0.015;
+// 되풀이할 때 구간 끝과 처음의 파형이 이어지지 않아 나는 '틱' 소리를 막는 길이
+const SEAM_OUT_SEC = 0.004;
+const SEAM_IN_SEC = 0.0015;
 const RESUME_TIMEOUT_MS = 3000;
 const WAVEFORM_BINS = 2400;
 const KNEE = 0.8;
@@ -52,6 +55,8 @@ export class BandEngine {
   private readonly cues: Record<CueId, Lane>;
   private readonly cueGain: GainNode;
   private readonly cueMeters: Meters;
+  private readonly seam: Seam;
+  private repeat: Loop | null = null;
   private readonly listeners = new Set<() => void>();
   private timer: ConstantSourceNode | null = null;
   private starting = false;
@@ -59,6 +64,7 @@ export class BandEngine {
   private constructor(context: AudioContext, originals: Map<StemId, AudioBuffer>) {
     this.context = context;
     this.output = new Output(context);
+    this.seam = new Seam(context, this.output.music);
     this.duration = Math.max(...[...originals.values()].map((buffer) => buffer.duration));
     for (const [id, buffer] of originals) {
       const gain = new GainNode(context);
@@ -70,7 +76,7 @@ export class BandEngine {
         peaks: measurePeaks(buffer),
       };
       track.original.buffer = buffer;
-      gain.connect(this.output.music);
+      gain.connect(this.seam.input);
       this.tracks.set(id, track);
     }
     this.cueGain = new GainNode(context);
@@ -117,10 +123,14 @@ export class BandEngine {
 
   readonly isPlaying = (): boolean => this.clock.running;
 
+  /** 지금 되풀이하는 구간. 끄면 null입니다. */
+  get loop(): Loop | null {
+    return this.repeat;
+  }
+
   /** 지금 스피커에서 들리는 위치(초) */
   position(): number {
-    const heard = this.context.currentTime - (this.context.outputLatency || 0);
-    return Math.min(this.duration, this.clock.songAt(heard));
+    return Math.min(this.duration, this.clock.songAt(this.heardTime));
   }
 
   async play(): Promise<void> {
@@ -142,12 +152,39 @@ export class BandEngine {
   }
 
   seek(seconds: number): void {
-    const target = Math.min(this.duration, Math.max(0, seconds));
+    const target = this.playable(seconds);
     if (this.clock.running) {
       this.halt(target);
       this.startAll(target);
     } else {
       this.clock.stop(target);
+    }
+    this.notify();
+  }
+
+  /**
+   * 구간을 되풀이하거나 그만둡니다. 구간 밖에 있으면 구간 처음으로 갑니다.
+   * 소리마다 표본 하나까지 같은 자리에서 되돌아가므로 몇 번을 돌아도 서로 밀리지 않습니다.
+   */
+  setLoop(loop: Loop | null): void {
+    const position = this.position();
+    const snap = (seconds: number) => Math.round(seconds * SAMPLE_RATE) / SAMPLE_RATE;
+    this.repeat = loop && { from: snap(loop.from), to: snap(Math.min(loop.to, this.duration)) };
+    if (this.playable(position) !== position) {
+      this.seek(position);
+      return;
+    }
+    if (this.clock.running) {
+      this.clock.start(this.heardTime, position, this.repeat);
+      const when = this.context.currentTime + START_DELAY_SEC;
+      const offset = this.clock.songAt(when);
+      for (const lane of this.lanes) {
+        lane.stop(when);
+        lane.start(when, offset, this.repeat, FADE_SEC);
+      }
+      this.seam.stop(when);
+      this.seam.start(when, offset, this.repeat);
+      this.watchEnd(when, offset);
     }
     this.notify();
   }
@@ -219,6 +256,18 @@ export class BandEngine {
     void this.context.close();
   }
 
+  /** 지금 스피커에서 나오는 소리를 보낸 시각 */
+  private get heardTime(): number {
+    return this.context.currentTime - (this.context.outputLatency || 0);
+  }
+
+  /** 되풀이하는 중이면 구간 밖의 위치를 구간 처음으로 바꿉니다. */
+  private playable(seconds: number): number {
+    const { repeat } = this;
+    if (repeat && (seconds < repeat.from || seconds >= repeat.to)) return repeat.from;
+    return Math.min(this.duration, Math.max(0, seconds));
+  }
+
   private get lanes(): Lane[] {
     const tracks = [...this.tracks.values()].flatMap((track) => [track.original, track.midi]);
     return [...tracks, this.cues.click, this.cues.guide];
@@ -247,10 +296,18 @@ export class BandEngine {
   }
 
   private startAll(from: number): void {
-    const offset = from >= this.duration ? 0 : from;
+    const offset = this.playable(from >= this.duration ? 0 : from);
     const when = this.context.currentTime + START_DELAY_SEC;
-    for (const lane of this.lanes) lane.start(when, offset);
-    // 소리를 바꿔 끼워도 곡의 끝을 놓치지 않게, 끝나는 때는 따로 잽니다.
+    for (const lane of this.lanes) lane.start(when, offset, this.repeat);
+    this.seam.start(when, offset, this.repeat);
+    this.watchEnd(when, offset);
+    this.clock.start(when, offset, this.repeat);
+  }
+
+  /** 소리를 바꿔 끼워도 곡의 끝을 놓치지 않게, 끝나는 때는 따로 잽니다. */
+  private watchEnd(when: number, offset: number): void {
+    this.dropTimer();
+    if (this.repeat) return;
     this.timer = new ConstantSourceNode(this.context, { offset: 0 });
     this.timer.connect(this.context.destination);
     this.timer.start(when);
@@ -259,17 +316,20 @@ export class BandEngine {
       this.halt(0);
       this.notify();
     };
-    this.clock.start(when, offset);
+  }
+
+  private dropTimer(): void {
+    if (!this.timer) return;
+    this.timer.onended = null;
+    this.timer.stop();
+    this.timer.disconnect();
+    this.timer = null;
   }
 
   private halt(position: number): void {
     for (const lane of this.lanes) lane.stop();
-    if (this.timer) {
-      this.timer.onended = null;
-      this.timer.stop();
-      this.timer.disconnect();
-      this.timer = null;
-    }
+    this.seam.stop();
+    this.dropTimer();
     this.clock.stop(position);
   }
 
@@ -279,7 +339,7 @@ export class BandEngine {
       lane.buffer = buffer;
       if (!this.clock.running) continue;
       lane.stop(when);
-      lane.start(when, this.clock.songAt(when), FADE_SEC);
+      lane.start(when, this.clock.songAt(when), this.repeat, FADE_SEC);
     }
   }
 
@@ -301,9 +361,12 @@ class Lane {
     this.output.connect(destination);
   }
 
-  start(when: number, offset: number, fade = 0): void {
+  start(when: number, offset: number, loop: Loop | null, fade = 0): void {
     if (!this.buffer) return;
-    const source = new AudioBufferSourceNode(this.context, { buffer: this.buffer });
+    const source = new AudioBufferSourceNode(this.context, {
+      buffer: this.buffer,
+      ...(loop && { loop: true, loopStart: loop.from, loopEnd: loop.to }),
+    });
     const envelope = new GainNode(this.context, { gain: fade > 0 ? 0 : 1 });
     if (fade > 0) {
       envelope.gain.setValueAtTime(0, when);
@@ -323,6 +386,43 @@ class Lane {
     envelope.gain.linearRampToValueAtTime(0, when + FADE_SEC);
     source.stop(when + FADE_SEC);
     this.playing = null;
+  }
+}
+
+/** 되풀이하는 구간의 이음새에서만 반주를 아주 짧게 줄였다 키웁니다. */
+class Seam {
+  readonly input: GainNode;
+  private readonly context: AudioContext;
+  private shape: AudioBufferSourceNode | null = null;
+
+  constructor(context: AudioContext, destination: AudioNode) {
+    this.context = context;
+    this.input = new GainNode(context);
+    this.input.connect(destination);
+  }
+
+  /** 소리와 똑같이 되도는 크기 곡선을 만들어 음량 대신 씁니다. */
+  start(when: number, offset: number, loop: Loop | null): void {
+    if (!loop) return;
+    const length = Math.round((loop.to - loop.from) * SAMPLE_RATE);
+    const curve = new Float32Array(length).fill(1);
+    const [rise, fall] = [SEAM_IN_SEC, SEAM_OUT_SEC].map((sec) => Math.round(sec * SAMPLE_RATE));
+    for (let index = 0; index < rise; index++) curve[index] = index / rise;
+    for (let index = 0; index < fall; index++) curve[length - 1 - index] *= index / fall;
+    const buffer = new AudioBuffer({ length, sampleRate: SAMPLE_RATE });
+    buffer.copyToChannel(curve, 0);
+    this.shape = new AudioBufferSourceNode(this.context, { buffer, loop: true });
+    this.shape.connect(this.input.gain);
+    this.shape.start(when, offset - loop.from);
+    this.input.gain.setValueAtTime(0, when);
+  }
+
+  stop(when = this.context.currentTime): void {
+    if (!this.shape) return;
+    this.shape.stop(when);
+    this.shape = null;
+    this.input.gain.cancelScheduledValues(when);
+    this.input.gain.setValueAtTime(1, when);
   }
 }
 

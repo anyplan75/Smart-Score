@@ -1,5 +1,9 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import type { Beat, MeterPoint, TimeSignature } from "../서버연결/types.ts";
+import type { Loop } from "./clock.ts";
+
+// 박 시각은 천분의 일 초로 저장되므로 그만큼은 같은 때로 봅니다.
+const SAME_SEC = 0.002;
 
 export interface GridBar extends TimeSignature {
   /** 첫 박의 순서와 다음 마디 첫 박의 순서 */
@@ -30,7 +34,7 @@ export class BeatGrid {
 
   meterAt(seconds: number): TimeSignature {
     let current = this.meters[0];
-    for (const meter of this.meters) if (meter.time_sec <= seconds + 0.002) current = meter;
+    for (const meter of this.meters) if (meter.time_sec <= seconds + SAME_SEC) current = meter;
     return { numerator: current.numerator, denominator: current.denominator };
   }
 
@@ -49,9 +53,20 @@ export class BeatGrid {
     return times[index] + (beat - index) * (times[index + 1] - times[index]);
   }
 
-  /** 지금부터 정한 박 수만큼 지났을 때의 곡 위치 */
-  ahead(seconds: number, beats: number): number {
-    return this.timeAt(this.beatAt(seconds) + beats);
+  /** 지금부터 정한 박 수만큼 지났을 때의 곡 위치. 되풀이하는 중이면 구간 처음으로 돌아갑니다. */
+  ahead(seconds: number, beats: number, loop: Loop | null = null): number {
+    const beat = this.beatAt(seconds) + beats;
+    if (!loop) return this.timeAt(beat);
+    const [from, to] = [this.beatAt(loop.from), this.beatAt(loop.to)];
+    return this.timeAt(beat < to ? beat : from + ((beat - from) % (to - from)));
+  }
+
+  /** 지금 울리는 박이 마디의 몇 번째인지와 마디의 박 수. 첫 박 전이나 끝 박이 지난 뒤면 null입니다. */
+  countAt(seconds: number): { position: number; count: number } | null {
+    const beat = this.beatAt(seconds + SAME_SEC);
+    const index = Math.floor(beat);
+    if (this.times.length < 2 || index < 0 || beat >= this.times.length) return null;
+    return { position: this.positions[index], count: this.meterAt(this.times[index]).numerator };
   }
 
   nearestBeat(seconds: number): number {
@@ -61,7 +76,7 @@ export class BeatGrid {
   barAt(seconds: number): number {
     return lastIndexAt(
       this.bars.map((bar) => bar.start),
-      seconds + 0.002,
+      seconds + SAME_SEC,
     );
   }
 }

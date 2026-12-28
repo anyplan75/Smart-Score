@@ -7,14 +7,18 @@ interface Props {
   project: Project;
   selected: StemId | null;
   onSelect: (id: StemId) => void;
+  /** 악기 이름 대신 적을 이름 */
+  names?: Partial<Record<StemId, string>>;
+  /** 모든 악기를 함께 보는 총보. 악보 화면에만 있습니다. */
+  all?: { on: boolean; onSelect: () => void };
 }
 
 /** 음표가 있는 악기를 고릅니다. 음표가 없는 악기는 이유를 보여 줍니다. */
-export function PartPicker({ project, selected, onSelect }: Props) {
+export function PartPicker({ project, selected, onSelect, names, all }: Props) {
   return (
     <div role="group" aria-label="악기" className="flex shrink-0 gap-2">
       {project.performances.map((part) => {
-        const name = project.stems.find((stem) => stem.id === part.stem_id)?.name ?? part.stem_id;
+        const name = names?.[part.stem_id] ?? project.stems.find((stem) => stem.id === part.stem_id)?.name ?? part.stem_id;
         const empty = part.notes.length === 0;
         return (
           <Button
@@ -32,6 +36,11 @@ export function PartPicker({ project, selected, onSelect }: Props) {
           </Button>
         );
       })}
+      {all && (
+        <Button on={all.on} onClick={all.onSelect} style={{ borderBottom: "4px solid var(--color-ink)" }}>
+          통합 총보
+        </Button>
+      )}
     </div>
   );
 }

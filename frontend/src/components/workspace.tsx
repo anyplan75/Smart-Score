@@ -4,6 +4,7 @@ import { type BandEngine, type OutputMode, PlaybackError } from "@/audio/engine"
 import { dbToGain, faderToDb, type Mix, trackGains, type TrackMix, UNITY_FADER } from "@/audio/mix";
 import type { SongSession } from "@/session/song-session";
 import type { StemId, Transcription } from "@/서버연결/types";
+import { useDeviceSettings } from "@/설정/device-settings";
 import { isTyping } from "./controls";
 import { ExportPanel } from "./export-panel";
 import { LiveBar, type View } from "./live-bar";
@@ -11,6 +12,7 @@ import { Mixer } from "./mixer";
 import { NoteEditor } from "./note-editor";
 import { Notice } from "./notice";
 import { ScorePanel } from "./score-panel";
+import { StageBar } from "./stage-bar";
 import { Timeline } from "./timeline";
 import { TransportBar } from "./transport-bar";
 
@@ -31,6 +33,8 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
   const { engine } = session;
   const state = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
   const { project, grid, midiReady, guide } = state;
+  const { stage } = useDeviceSettings();
+  const noticeRef = useRef<string | null>(null);
   const [mix, setMix] = useState<Mix>(
     () => Object.fromEntries(project.stems.map((stem) => [stem.id, INITIAL_TRACK])) as Mix,
   );
@@ -39,6 +43,8 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
   const [output, setOutput] = useState<OutputMode>("stereo");
   const [view, setView] = useState<View>("wave");
   const [mixerOpen, setMixerOpen] = useState(true);
+  /** 단추 줄을 숨기고 악보를 크게 봅니다. */
+  const [large, setLarge] = useState(false);
   const [exporting, setExporting] = useState(false);
   const closeExport = useCallback(() => setExporting(false), []);
   const playing = useSyncExternalStore(engine.subscribe, engine.isPlaying, () => false);
@@ -88,42 +94,53 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
         onPlay={() => void startPlayback(session)}
         exporting={exporting}
         onExport={() => setExporting((open) => !open)}
+        onShrink={large ? () => setLarge(false) : undefined}
       />
-      <LiveBar
-        session={session}
-        state={state}
-        onOpenList={onOpenList}
-        view={view}
-        onView={changeView}
-        mixerOpen={mixerOpen}
-        onMixer={setMixerOpen}
-        click={click}
-        onClick={setClick}
-        output={output}
-        onOutput={setOutput}
-      />
+      {!large && (
+        <LiveBar
+          session={session}
+          state={state}
+          onOpenList={onOpenList}
+          view={view}
+          onView={changeView}
+          mixerOpen={mixerOpen}
+          onMixer={setMixerOpen}
+          click={click}
+          onClick={setClick}
+          output={output}
+          onOutput={setOutput}
+        />
+      )}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {view === "wave" && <Timeline stems={project.stems} engine={engine} gains={gains} />}
-        {view === "score" && <ScorePanel project={project} grid={grid} engine={engine} />}
+        {view === "wave" && (
+          <Timeline stems={project.stems} engine={engine} gains={gains} loop={engine.loop} />
+        )}
+        {view === "score" && (
+          <ScorePanel
+            session={session}
+            state={state}
+            noticeRef={noticeRef}
+            large={large}
+            onEnlarge={() => setLarge(true)}
+          />
+        )}
         {view === "edit" && <NoteEditor session={session} state={state} />}
-        {mixerOpen && (
+        {mixerOpen && !large && (
           <Mixer
             project={project}
             engine={engine}
             transcription={transcription}
             midiReady={midiReady}
             mix={mix}
-            onMix={(id, change) =>
-              setMix((current) => ({ ...current, [id]: { ...current[id], ...change } }))
-            }
+            onMix={(id, change) => setMix((current) => ({ ...current, [id]: { ...current[id], ...change } }))}
             cueFader={cueFader}
             onCueFader={setCueFader}
           />
         )}
-        {exporting && (
-          <ExportPanel project={project} transcription={transcription} onClose={closeExport} />
-        )}
+        {exporting && <ExportPanel project={project} transcription={transcription} onClose={closeExport} />}
       </div>
+      {/* 악보가 정한 예고를 같은 화면에서 바로 보여 주도록 악보 뒤에 그리고, 자리만 맨 위로 옮깁니다. */}
+      {view === "score" && <StageBar grid={grid} engine={engine} stage={stage} noticeRef={noticeRef} />}
     </>
   );
 }
@@ -158,8 +175,6 @@ async function startPlayback(session: SongSession): Promise<void> {
     session.dismissError();
     await engine.play();
   } catch (reason) {
-    session.report(
-      reason instanceof PlaybackError ? reason.message : "재생을 시작하지 못했습니다.",
-    );
+    session.report(reason instanceof PlaybackError ? reason.message : "재생을 시작하지 못했습니다.");
   }
 }
