@@ -136,12 +136,12 @@ export class SongSession {
     this.setLooping(a !== null && b !== null);
   }
 
-  setLooping(on: boolean): void {
+  readonly setLooping = (on: boolean): void => {
     const { a, b } = this.state.marks;
     const loop = on && a !== null && b !== null ? { from: a, to: b } : null;
     this.engine.setLoop(loop);
     this.set({ looping: loop !== null });
-  }
+  };
 
   setKey(semitones: number): void {
     const keyTarget = Math.min(6, Math.max(-6, semitones));

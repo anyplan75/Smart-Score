@@ -5,6 +5,7 @@ import {
   changeSettings,
   type InstrumentSetup,
   MAX_TURN_BEATS,
+  ZOOMS,
   type StageSettings,
   useDeviceSettings,
 } from "@/설정/device-settings";
@@ -47,7 +48,8 @@ interface Props {
 
 /** 악보 화면 설정. 악보 오른쪽 위의 alphaTab 표기를 가리지 않게 왼쪽에 띄웁니다. */
 export function ScoreSettings({ stem, setup, onSetup, onClose }: Props) {
-  const { stage, turnBeats } = useDeviceSettings();
+  const { stage, turnBeats, zoom } = useDeviceSettings();
+  const size = Math.max(0, ZOOMS.indexOf(zoom));
   const tunings = stem ? TUNINGS[stem] : undefined;
 
   useEffect(() => {
@@ -59,6 +61,7 @@ export function ScoreSettings({ stem, setup, onSetup, onClose }: Props) {
   }, [onClose]);
 
   const turn = (beats: number) => changeSettings((now) => ({ ...now, turnBeats: beats }));
+  const resize = (index: number) => changeSettings((now) => ({ ...now, zoom: ZOOMS[index] }));
   return (
     <section
       aria-label="악보 설정"
@@ -88,6 +91,19 @@ export function ScoreSettings({ stem, setup, onSetup, onClose }: Props) {
             label: "일찍 넘기기",
             disabled: turnBeats >= MAX_TURN_BEATS,
             onClick: () => turn(turnBeats + 1),
+          }}
+        />
+      </Row>
+      <Row>
+        <Stepper
+          label="악보 크기"
+          width="w-14"
+          value={`${Math.round(zoom * 100)}%`}
+          down={{ label: "악보 작게", disabled: size <= 0, onClick: () => resize(size - 1) }}
+          up={{
+            label: "악보 크게",
+            disabled: size >= ZOOMS.length - 1,
+            onClick: () => resize(size + 1),
           }}
         />
       </Row>

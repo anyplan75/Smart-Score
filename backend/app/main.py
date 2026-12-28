@@ -312,11 +312,11 @@ def create_app(
         return await stage.hub.save_setlist(setlist)
 
     @app.websocket("/ws/stage")
-    async def stage_socket(socket: WebSocket) -> None:
+    async def stage_socket(socket: WebSocket, take_over: bool = False) -> None:
         if socket.headers.get("origin") not in settings.allowed_origins:
             await socket.close(code=1008)
             return
-        await stage.hub.serve_host(socket)
+        await stage.hub.serve_host(socket, take_over)
 
     @app.websocket("/ws/progress")
     async def progress_socket(socket: WebSocket) -> None:

@@ -253,11 +253,21 @@ def test_setlist_is_kept_and_shared(stage: Stage) -> None:
         open_session(stage, host)
 
 
-def test_newer_window_takes_over(stage: Stage) -> None:
-    with host_page(stage) as first, host_page(stage):
-        with pytest.raises(WebSocketDisconnect) as closed:
-            first.receive_json()
-        assert closed.value.code == 4409
+def test_another_window_does_not_interrupt_a_session(stage: Stage) -> None:
+    headers = {"origin": ORIGIN}
+    with host_page(stage) as first:
+        open_session(stage, first)
+        with stage.client.websocket_connect(HOST_SOCKET, headers=headers) as second:
+            with pytest.raises(WebSocketDisconnect) as refused:
+                second.receive_json()
+            assert refused.value.code == 4409
+        taking = f"{HOST_SOCKET}?take_over=true"
+        with stage.client.websocket_connect(taking, headers=headers) as second:
+            assert second.receive_json()["open"]
+            with pytest.raises(WebSocketDisconnect) as closed:
+                while True:
+                    first.receive_json()
+            assert closed.value.code == 4409
 
 
 def test_other_sites_cannot_control_the_session(stage: Stage) -> None:

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { BandEngine } from "@/audio/engine";
 import { SongSession } from "@/session/song-session";
+import type { StageHost } from "@/stage/host";
 import { fetchProject, fetchStem, ServerError } from "@/서버연결/api";
 import type { Transcription } from "@/서버연결/types";
 import { Workspace } from "./workspace";
@@ -15,11 +16,13 @@ const INITIAL: LoadState = { status: "loading", count: 0, total: 6 };
 
 interface Props {
   songId: string;
+  host: StageHost;
+  onOpenSong: (id: string) => void;
   transcription: Transcription;
   onOpenList?: () => void;
 }
 
-export function SongLoader({ songId, transcription, onOpenList }: Props) {
+export function SongLoader({ songId, host, onOpenSong, transcription, onOpenList }: Props) {
   const [state, setState] = useState<LoadState>(INITIAL);
   const [attempt, setAttempt] = useState(0);
 
@@ -48,8 +51,7 @@ export function SongLoader({ songId, transcription, onOpenList }: Props) {
         setState({ status: "ready", session });
       } catch (reason) {
         if (abort.signal.aborted) return;
-        const message =
-          reason instanceof ServerError ? reason.message : "스템을 불러오지 못했습니다.";
+        const message = reason instanceof ServerError ? reason.message : "스템을 불러오지 못했습니다.";
         setState({ status: "failed", message });
       }
     };
@@ -65,6 +67,8 @@ export function SongLoader({ songId, transcription, onOpenList }: Props) {
     return (
       <Workspace
         session={state.session}
+        host={host}
+        onOpenSong={onOpenSong}
         transcription={transcription}
         onOpenList={onOpenList}
       />

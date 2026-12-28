@@ -11,6 +11,8 @@ interface Props {
   grid: BeatGrid;
   engine: BandEngine;
   playing: boolean;
+  /** 다른 기기가 리더여서 여기서는 재생을 바꿀 수 없습니다. */
+  locked: boolean;
   onPlay: () => void;
   exporting: boolean;
   onExport: () => void;
@@ -21,7 +23,7 @@ interface Props {
 const MODES = { major: "장조", minor: "단조" };
 
 export function TransportBar(props: Props) {
-  const { project, grid, engine, playing, onPlay, exporting, onExport, onShrink } = props;
+  const { project, grid, engine, playing, locked, onPlay, exporting, onExport, onShrink } = props;
   const time = useRef<HTMLSpanElement>(null);
   const bpm = useRef<HTMLSpanElement>(null);
   const meter = useRef<HTMLSpanElement>(null);
@@ -31,7 +33,13 @@ export function TransportBar(props: Props) {
 
   useFrame(() => {
     const position = engine.position();
-    const tempo = tempoMap[Math.max(0, indexAt(tempoMap, (point) => point.time_sec, position))];
+    const tempo =
+      tempoMap[
+        Math.max(
+          0,
+          indexAt(tempoMap, (point) => point.time_sec, position),
+        )
+      ];
     const chordIndex = indexAt(chords, (item) => item.start_sec, position);
     setText(time.current, formatTime(position));
     setText(bpm.current, tempo ? tempo.bpm.toFixed(1) : "-");
@@ -45,15 +53,17 @@ export function TransportBar(props: Props) {
     <header className="flex shrink-0 items-center gap-3 border-b border-line bg-panel px-4 py-3">
       <button
         type="button"
+        disabled={locked}
         onClick={() => engine.seek(0)}
-        className="h-16 shrink-0 rounded-xl bg-raised px-5 text-lg font-bold"
+        className="disabled:opacity-40 h-16 shrink-0 rounded-xl bg-raised px-5 text-lg font-bold"
       >
         처음으로
       </button>
       <button
         type="button"
+        disabled={locked}
         onClick={() => (playing ? engine.pause() : onPlay())}
-        className={`h-16 w-28 shrink-0 rounded-xl xl:w-36 text-xl font-extrabold text-stage ${playing ? "bg-solo" : "bg-play"}`}
+        className={`disabled:opacity-40 h-16 w-28 shrink-0 rounded-xl xl:w-36 text-xl font-extrabold text-stage ${playing ? "bg-solo" : "bg-play"}`}
       >
         {playing ? "일시정지" : "재생"}
       </button>
@@ -114,7 +124,9 @@ function Readout({ label, width, accent, children }: ReadoutProps) {
   return (
     <div className={`${width} rounded-lg bg-stage px-1 py-2`}>
       <dt className="text-sm text-dim">{label}</dt>
-      <dd className={`whitespace-nowrap text-xl leading-8 font-bold tabular-nums xl:text-2xl ${accent ? "text-play" : ""}`}>
+      <dd
+        className={`whitespace-nowrap text-xl leading-8 font-bold tabular-nums xl:text-2xl ${accent ? "text-play" : ""}`}
+      >
         {children}
       </dd>
     </div>

@@ -1,8 +1,12 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type BandEngine, type OutputMode, PlaybackError } from "@/audio/engine";
 import { dbToGain, faderToDb, type Mix, trackGains, type TrackMix, UNITY_FADER } from "@/audio/mix";
+import { usePedal } from "@/controls/use-pedal";
 import type { SongSession } from "@/session/song-session";
+import type { StageHost } from "@/stage/host";
+import { HOST } from "@/stage/messages";
+import { findSection, sectionsOf } from "@/timing/sections";
 import type { StemId, Transcription } from "@/서버연결/types";
 import { useDeviceSettings } from "@/설정/device-settings";
 import { isTyping } from "./controls";
@@ -12,7 +16,10 @@ import { Mixer } from "./mixer";
 import { NoteEditor } from "./note-editor";
 import { Notice } from "./notice";
 import { ScorePanel } from "./score-panel";
+import { SectionBar } from "./section-bar";
 import { StageBar } from "./stage-bar";
+import { StagePanel } from "./stage-panel";
+import { StageStatus } from "./stage-status";
 import { Timeline } from "./timeline";
 import { TransportBar } from "./transport-bar";
 
@@ -25,11 +32,13 @@ const INITIAL_TRACK: TrackMix = {
 
 interface Props {
   session: SongSession;
+  host: StageHost;
+  onOpenSong: (id: string) => void;
   transcription: Transcription;
   onOpenList?: () => void;
 }
 
-export function Workspace({ session, transcription, onOpenList }: Props) {
+export function Workspace({ session, host, onOpenSong, transcription, onOpenList }: Props) {
   const { engine } = session;
   const state = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
   const { project, grid, midiReady, guide } = state;
@@ -49,6 +58,23 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
   const closeExport = useCallback(() => setExporting(false), []);
   const playing = useSyncExternalStore(engine.subscribe, engine.isPlaying, () => false);
   const gains = trackGains(mix);
+  const [staging, setStaging] = useState(false);
+  const staged = useSyncExternalStore(host.subscribe, host.snapshot, host.snapshot);
+  const locked = staged.snapshot?.open === true && staged.snapshot.leader !== HOST;
+  const sections = useMemo(() => sectionsOf(project.song_form, grid), [project.song_form, grid]);
+
+  useEffect(() => host.attach(project.id, session), [host, project.id, session]);
+  // 수정 화면에서는 화살표 글쇠로 음표를 옮기므로 페달을 쓰지 않습니다.
+  usePedal((action) => {
+    if (locked) return;
+    if (action === "play") {
+      if (engine.isPlaying()) engine.pause();
+      else void startPlayback(session);
+      return;
+    }
+    const target = findSection(sections, engine.position(), action);
+    if (target) host.jump(target.name, target.time);
+  }, view !== "edit");
 
   useEffect(() => engine.setGains(trackGains(mix)), [engine, mix]);
   useEffect(() => {
@@ -91,6 +117,7 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
         grid={grid}
         engine={engine}
         playing={playing}
+        locked={locked}
         onPlay={() => void startPlayback(session)}
         exporting={exporting}
         onExport={() => setExporting((open) => !open)}
@@ -109,9 +136,35 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
           onClick={setClick}
           output={output}
           onOutput={setOutput}
+          staging={staging}
+          onStaging={setStaging}
+        />
+      )}
+      <StageStatus host={host} state={staged} />
+      {view !== "edit" && (
+        <SectionBar
+          session={session}
+          state={state}
+          sections={sections}
+          host={host}
+          snapshot={staged.snapshot}
+          locked={locked}
+          editable={!large}
+          onOpenSong={onOpenSong}
         />
       )}
       <div className="relative flex min-h-0 flex-1 flex-col">
+        {staging && !large && (
+          <StagePanel
+            host={host}
+            snapshot={staged.snapshot}
+            songId={project.id}
+            title={project.title}
+            locked={locked}
+            onOpenSong={onOpenSong}
+            onClose={() => setStaging(false)}
+          />
+        )}
         {view === "wave" && (
           <Timeline stems={project.stems} engine={engine} gains={gains} loop={engine.loop} />
         )}
@@ -119,7 +172,9 @@ export function Workspace({ session, transcription, onOpenList }: Props) {
           <ScorePanel
             session={session}
             state={state}
+            sections={sections}
             noticeRef={noticeRef}
+            locked={locked}
             large={large}
             onEnlarge={() => setLarge(true)}
           />

@@ -17,16 +17,23 @@ export class PlaybackClock {
   private song = 0;
   private active = false;
   private loop: Loop | null = null;
+  private rate = 1;
 
   get running(): boolean {
     return this.active;
   }
 
-  /** 바깥 시계가 outsideTime일 때 곡의 songTime이 울리도록 맞춥니다. */
-  start(outsideTime: number, songTime: number, loop: Loop | null = null): void {
+  /** 곡이 움직이기 시작하는 바깥 시계의 시각 */
+  get startsAt(): number {
+    return this.outside;
+  }
+
+  /** 바깥 시계가 outsideTime일 때 곡의 songTime이 울리도록 맞춥니다. rate가 0.5이면 절반 빠르기입니다. */
+  start(outsideTime: number, songTime: number, loop: Loop | null = null, rate = 1): void {
     this.outside = outsideTime;
     this.song = songTime;
     this.loop = loop;
+    this.rate = rate;
     this.active = true;
   }
 
@@ -37,7 +44,7 @@ export class PlaybackClock {
 
   songAt(outsideTime: number): number {
     if (!this.active) return this.song;
-    const time = this.song + Math.max(0, outsideTime - this.outside);
+    const time = this.song + Math.max(0, outsideTime - this.outside) * this.rate;
     if (!this.loop || time < this.loop.to) return time;
     const { from, to } = this.loop;
     return from + ((time - from) % (to - from));

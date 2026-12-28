@@ -200,9 +200,12 @@ class StageHub:
 
     # 접속
 
-    async def serve_host(self, socket: WebSocket) -> None:
-        """리더 PC의 화면. 소리는 한 창에서만 나와야 하므로 새 창이 열리면 앞의 창은 물러납니다."""
+    async def serve_host(self, socket: WebSocket, take_over: bool) -> None:
+        """리더 PC의 화면. 소리는 한 창에서만 나와야 하므로 세션 중에 연 다른 창은 받지 않습니다."""
         await socket.accept()
+        if self._host and self.session and not take_over:
+            await _close_quietly(socket, CLOSED_REPLACED)
+            return
         connection = Connection(socket)
         if self._host:
             self._host.close(CLOSED_REPLACED)

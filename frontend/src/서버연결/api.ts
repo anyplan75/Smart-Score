@@ -1,7 +1,7 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import type { Edits, Project, ScoreView, SongSummary, StemId, TuningName } from "./types";
 
-const SERVER_URL = process.env.NEXT_PUBLIC_SCOREFORGE_API ?? "http://127.0.0.1:8710";
+export const SERVER_URL = process.env.NEXT_PUBLIC_SCOREFORGE_API ?? "http://127.0.0.1:8710";
 const RECONNECT_MS = 2000;
 
 /** 화면에 그대로 보여 줄 수 있는 한국어 오류 */
@@ -102,6 +102,23 @@ export async function startTranscription(
   task: "notes" | "files",
 ): Promise<void> {
   await request(`/api/projects/${projectId}/transcription?task=${task}`, { method: "POST" });
+}
+
+/** 합주 세션을 엽니다. secure이면 오프라인 새로고침까지 되는 HTTPS 주소도 함께 엽니다. */
+export async function openStage(secure: boolean): Promise<void> {
+  await request(`/api/stage/open?secure=${secure}`, { method: "POST" });
+}
+
+export async function closeStage(): Promise<void> {
+  await request("/api/stage/close", { method: "POST" });
+}
+
+export async function saveSetlist(songs: readonly string[]): Promise<void> {
+  await request("/api/setlist", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ songs }),
+  });
 }
 
 /** 진행률을 실시간으로 받습니다. 연결이 끊기면 다시 연결하고, 연결될 때마다 전체 상태를 받습니다. */

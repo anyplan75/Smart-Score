@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { StageHost } from "@/stage/host";
 import { ServerError, uploadSong, watchSongs } from "@/서버연결/api";
 import type { SongSummary } from "@/서버연결/types";
 import { Notice } from "./notice";
@@ -21,10 +22,10 @@ export function Studio() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [host] = useState(() => new StageHost(setSelectedId));
 
   useEffect(
-    () =>
-      watchSongs((song) => setSongs((known) => new Map(known).set(song.id, song)), setConnected),
+    () => watchSongs((song) => setSongs((known) => new Map(known).set(song.id, song)), setConnected),
     [],
   );
 
@@ -33,6 +34,14 @@ export function Studio() {
 
   const ready = selected?.processing.status === "completed";
   const listOpen = listChoice ?? wide;
+  const openId = ready ? selected.id : null;
+
+  useEffect(() => {
+    host.start();
+    return () => host.stop();
+  }, [host]);
+  useEffect(() => host.choose(openId), [host, openId]);
+
   const select = (id: string) => {
     setSelectedId(id);
     if (!wide) setListChoice(null);
@@ -71,6 +80,8 @@ export function Studio() {
           <SongLoader
             key={selected.id}
             songId={selected.id}
+            host={host}
+            onOpenSong={select}
             transcription={selected.transcription}
             onOpenList={listOpen ? undefined : () => setListChoice(true)}
           />
