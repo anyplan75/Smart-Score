@@ -12,8 +12,12 @@ interface Props {
   onUpload: (file: File) => void;
 }
 
-function statusText({ processing, duration_sec }: SongSummary): string {
-  if (processing.status === "completed") return formatTime(duration_sec);
+function statusText({ processing, transcription, duration_sec }: SongSummary): string {
+  if (processing.status === "completed") {
+    return transcription.status === "running"
+      ? `악보 ${transcription.progress}%`
+      : formatTime(duration_sec);
+  }
   if (processing.status === "failed") return "실패";
   if (processing.status === "queued") return "대기 중";
   return `${processing.progress}%`;

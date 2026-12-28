@@ -40,6 +40,14 @@ class Reporter:
         self.send("progress", status=status, progress=int(progress), message=message)
 
 
+def configure_logging() -> None:
+    # 외부 라이브러리의 영어 로그는 경고부터만 남깁니다.
+    logging.basicConfig(
+        level=logging.WARNING, stream=sys.stderr, format="%(asctime)s [%(levelname)s] %(message)s"
+    )
+    logging.getLogger("scoreforge").setLevel(logging.INFO)
+
+
 def process(source: Path, device: str, reporter: Reporter) -> None:
     reporter.progress("separating", 1, "분리 모델 준비 중")
     # 무거운 라이브러리는 첫 진행률을 보낸 뒤에 불러옵니다.
@@ -93,11 +101,7 @@ def main() -> None:
     arguments = parser.parse_args()
 
     reporter = Reporter()
-    # 외부 라이브러리의 영어 로그는 경고부터만 남깁니다.
-    logging.basicConfig(
-        level=logging.WARNING, stream=sys.stderr, format="%(asctime)s [%(levelname)s] %(message)s"
-    )
-    logging.getLogger("scoreforge").setLevel(logging.INFO)
+    configure_logging()
 
     # 모델 파일은 프로젝트 안에만 내려받습니다.
     model_dir = str(Settings().model_dir)

@@ -4,6 +4,8 @@
 import { useEffect, useState } from "react";
 import { ServerError, uploadSong, watchSongs } from "@/서버연결/api";
 import type { SongSummary } from "@/서버연결/types";
+import { Notice } from "./notice";
+import { ProgressBar } from "./progress-bar";
 import { SongList } from "./song-list";
 import { SongLoader } from "./song-loader";
 
@@ -50,26 +52,14 @@ export function Studio() {
         {connected === false && <Notice>서버에 연결할 수 없습니다. 다시 연결하는 중입니다.</Notice>}
         {error && <Notice onClose={() => setError(null)}>{error}</Notice>}
         {selected?.processing.status === "completed" && (
-          <SongLoader key={selected.id} songId={selected.id} />
+          <SongLoader
+            key={selected.id}
+            songId={selected.id}
+            transcription={selected.transcription}
+          />
         )}
         {selected && selected.processing.status !== "completed" && <SongProgress song={selected} />}
       </main>
-    </div>
-  );
-}
-
-export function Notice({ children, onClose }: { children: React.ReactNode; onClose?: () => void }) {
-  return (
-    <div
-      role="alert"
-      className="flex items-center justify-between gap-4 bg-mute/20 px-6 py-3 text-lg text-ink"
-    >
-      <span>{children}</span>
-      {onClose && (
-        <button type="button" onClick={onClose} className="h-11 rounded-lg bg-raised px-5 font-bold">
-          닫기
-        </button>
-      )}
     </div>
   );
 }
@@ -87,24 +77,11 @@ function SongProgress({ song }: { song: SongSummary }) {
   return (
     <div className="m-auto w-full max-w-2xl px-8">
       <h1 className="truncate text-2xl font-bold">{song.title}</h1>
-      <div className="mt-6 flex items-end justify-between text-xl">
-        <span className="text-dim">
-          {message}
-          {fallback_reason && ` · ${fallback_reason}`}
-        </span>
-        <span className="text-5xl font-bold tabular-nums">{progress}%</span>
-      </div>
-      <div
-        role="progressbar"
-        aria-label="처리 진행률"
-        aria-valuenow={progress}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        className="mt-4 h-4 overflow-hidden rounded-full bg-raised"
-      >
-        <div
-          className="h-full bg-play transition-[width] duration-300"
-          style={{ width: `${progress}%` }}
+      <div className="mt-6">
+        <ProgressBar
+          label="처리 진행률"
+          message={fallback_reason ? `${message} · ${fallback_reason}` : message}
+          progress={progress}
         />
       </div>
     </div>
