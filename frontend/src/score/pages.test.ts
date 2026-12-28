@@ -31,7 +31,11 @@ test("구간 처음으로 돌아가기 전에는 두 줄이 함께 보일 때만
 });
 
 test("박 사이의 가로 위치는 시간에 비례한다", () => {
-  const path = new TimePath([[1, 10], [2, 30], [3, 40]]);
+  const path = new TimePath([
+    [1, 10],
+    [2, 30],
+    [3, 40],
+  ]);
   assert.equal(path.xAt(0), 10);
   assert.equal(path.xAt(1.5), 20);
   assert.equal(path.xAt(9), 40);

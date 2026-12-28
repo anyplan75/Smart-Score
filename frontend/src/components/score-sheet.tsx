@@ -146,89 +146,92 @@ export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: 
 
   const gutter = gutterOf(layout);
   return (
-    <div
-      ref={frame}
-      data-testid="score-frame"
-      className="relative min-h-0 flex-1 overflow-hidden"
-      style={{ background: colors.stage }}
-    >
-      {failed && (
-        <p role="alert" className="p-10 text-center text-xl text-mute">
-          악보를 그리지 못했습니다.
-        </p>
-      )}
+    // 예고 테두리가 악보나 구간 이름을 가리지 않게 테두리 자리를 둘레에 비워 둡니다.
+    <div className="relative flex min-h-0 flex-1 p-2" style={{ background: colors.stage }}>
       <div
-        ref={page}
-        data-testid="score-page"
-        className="relative origin-top-left transition-transform ease-out will-change-transform"
-        style={{ marginLeft: gutter }}
-        onClick={jump}
+        ref={frame}
+        data-testid="score-frame"
+        className="relative min-w-0 flex-1 overflow-hidden"
+        style={{ background: colors.stage }}
       >
+        {failed && (
+          <p role="alert" className="p-10 text-center text-xl text-mute">
+            악보를 그리지 못했습니다.
+          </p>
+        )}
         <div
-          ref={light}
-          data-testid="bar-light"
-          className="pointer-events-none absolute top-0 left-0 size-px origin-top-left will-change-transform"
-          style={{ background: BAR_LIGHT }}
-          hidden={!layout || !stage.bar}
-        />
-        <div
-          ref={cursor}
-          data-testid="score-cursor"
-          className="pointer-events-none absolute top-0 left-0 h-px origin-top-left will-change-transform"
-          style={{
-            width: stage.bar ? THICK : THIN,
-            marginLeft: (stage.bar ? THICK : THIN) / -2,
-            background: stage.bar ? BEAT_BAR : "var(--color-solo)",
-          }}
-          hidden={!layout}
-        />
-        {/* 악보와 흐림을 다른 층에 두어, 마디가 바뀔 때 악보 그림을 다시 칠하지 않게 합니다. */}
-        <div ref={paper} data-testid="score-paper" className="relative will-change-transform" />
-        <div className="pointer-events-none absolute inset-0 will-change-transform">
-          {layout?.sections.map(({ key, x, y, text }) => (
-            <span
-              key={key}
-              className="absolute rounded bg-solo px-2 text-base leading-6 font-extrabold text-stage"
-              style={{ left: x, top: y }}
-            >
-              {text}
-            </span>
-          ))}
-          {layout?.chords.map(({ key, x, y, text, carried }) => (
-            <span key={key} data-testid="score-chord" className="absolute" style={{ left: x, top: y }}>
+          ref={page}
+          data-testid="score-page"
+          className="relative origin-top-left transition-transform ease-out will-change-transform"
+          style={{ marginLeft: gutter }}
+          onClick={jump}
+        >
+          <div
+            ref={light}
+            data-testid="bar-light"
+            className="pointer-events-none absolute top-0 left-0 size-px origin-top-left will-change-transform"
+            style={{ background: BAR_LIGHT }}
+            hidden={!layout || !stage.bar}
+          />
+          <div
+            ref={cursor}
+            data-testid="score-cursor"
+            className="pointer-events-none absolute top-0 left-0 h-px origin-top-left will-change-transform"
+            style={{
+              width: stage.bar ? THICK : THIN,
+              marginLeft: (stage.bar ? THICK : THIN) / -2,
+              background: stage.bar ? BEAT_BAR : "var(--color-solo)",
+            }}
+            hidden={!layout}
+          />
+          {/* 악보와 흐림을 다른 층에 두어, 마디가 바뀔 때 악보 그림을 다시 칠하지 않게 합니다. */}
+          <div ref={paper} data-testid="score-paper" className="relative will-change-transform" />
+          <div className="pointer-events-none absolute inset-0 will-change-transform">
+            {layout?.sections.map(({ key, x, y, text }) => (
               <span
-                className={`block leading-8 font-extrabold ${stage.contrast ? "text-3xl" : "text-2xl"} ${carried ? "opacity-55" : ""}`}
-                style={{ color: colors.chord }}
+                key={key}
+                className="absolute rounded bg-solo px-2 text-base leading-6 font-extrabold text-stage"
+                style={{ left: x, top: y }}
               >
                 {text}
               </span>
-            </span>
-          ))}
-          {layout?.covers.map(({ bar, x, y, width, height }, index) => (
-            <div
-              key={index}
-              data-cover={bar}
-              className="absolute opacity-0 will-change-[opacity]"
-              style={{ left: x, top: y, width, height, background: colors.stage }}
-            />
-          ))}
-          <LoopMark ref={loopStart} name="A" />
-          <LoopMark ref={loopEnd} name="B" />
+            ))}
+            {layout?.chords.map(({ key, x, y, text, carried }) => (
+              <span key={key} data-testid="score-chord" className="absolute" style={{ left: x, top: y }}>
+                <span
+                  className={`block leading-8 font-extrabold ${stage.contrast ? "text-3xl" : "text-2xl"} ${carried ? "opacity-55" : ""}`}
+                  style={{ color: colors.chord }}
+                >
+                  {text}
+                </span>
+              </span>
+            ))}
+            {layout?.covers.map(({ bar, x, y, width, height }, index) => (
+              <div
+                key={index}
+                data-cover={bar}
+                className="absolute opacity-0 will-change-[opacity]"
+                style={{ left: x, top: y, width, height, background: colors.stage }}
+              />
+            ))}
+            <LoopMark ref={loopStart} name="A" />
+            <LoopMark ref={loopEnd} name="B" />
+          </div>
         </div>
+        {layout && gutter > 0 && (
+          <div className="absolute inset-y-0 left-0" style={{ width: gutter, background: colors.stage }}>
+            {layout.view.parts.map((part, index) => (
+              <strong
+                key={part.stem_id}
+                className="absolute left-2 text-sm whitespace-nowrap"
+                style={{ top: layout.partTops[index], color: TRACK_COLORS[part.stem_id as StemId] }}
+              >
+                {part.name}
+              </strong>
+            ))}
+          </div>
+        )}
       </div>
-      {layout && gutter > 0 && (
-        <div className="absolute inset-y-0 left-0" style={{ width: gutter, background: colors.stage }}>
-          {layout.view.parts.map((part, index) => (
-            <strong
-              key={part.stem_id}
-              className="absolute left-2 text-sm whitespace-nowrap"
-              style={{ top: layout.partTops[index], color: TRACK_COLORS[part.stem_id as StemId] }}
-            >
-              {part.name}
-            </strong>
-          ))}
-        </div>
-      )}
       <div
         ref={border}
         data-testid="notice-border"
