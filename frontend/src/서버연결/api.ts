@@ -48,7 +48,9 @@ export async function fetchStem(
 ): Promise<ArrayBuffer> {
   const response = await request(
     `/api/projects/${projectId}/stems/${stemId}?transpose=${transpose}`,
-    { signal },
+    {
+      signal,
+    },
   );
   return response.arrayBuffer();
 }
@@ -111,6 +113,15 @@ export async function openStage(secure: boolean): Promise<void> {
 
 export async function closeStage(): Promise<void> {
   await request("/api/stage/close", { method: "POST" });
+}
+
+/** 스마트 큐 허브에 연결하거나 끊습니다. */
+export async function chooseCueHub(enabled: boolean, address: string): Promise<void> {
+  await request("/api/smart-cue", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled, address }),
+  });
 }
 
 export async function saveSetlist(songs: readonly string[]): Promise<void> {

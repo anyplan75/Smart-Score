@@ -16,6 +16,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from ..config import Settings
+from ..smart_cue.link import CueLink
 from ..sound.library import SoundLibrary
 from ..storage import ProjectStore
 from .certificate import Certificates, prepare_certificates
@@ -44,11 +45,13 @@ class _QuietServer(uvicorn.Server):
 
 
 class StageServer:
-    def __init__(self, settings: Settings, store: ProjectStore, sounds: SoundLibrary) -> None:
+    def __init__(
+        self, settings: Settings, store: ProjectStore, sounds: SoundLibrary, cue: CueLink
+    ) -> None:
         self._settings = settings
         self._store = store
         self._sounds = sounds
-        self.hub = StageHub(store, SetlistStore(settings.data_dir))
+        self.hub = StageHub(store, SetlistStore(settings.data_dir), cue)
         self._lock = asyncio.Lock()
         self._running: list[tuple[_QuietServer, asyncio.Task[None]]] = []
         self._pages: httpx.AsyncClient | None = None

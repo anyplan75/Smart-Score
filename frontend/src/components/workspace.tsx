@@ -138,6 +138,7 @@ export function Workspace({ session, host, onOpenSong, transcription, onOpenList
           onOutput={setOutput}
           staging={staging}
           onStaging={setStaging}
+          hubLost={staged.snapshot?.cue?.state === "lost"}
         />
       )}
       <StageStatus host={host} state={staged} />

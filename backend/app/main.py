@@ -11,12 +11,22 @@ from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import (
+    Body,
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import ClientDisconnect
 
@@ -40,6 +50,8 @@ from .schema import (
     StemId,
 )
 from .score_view import ScoreView, TuningName, view_score
+from .smart_cue.link import CueLink
+from .smart_cue.options import HubChoice, HubOptionsStore
 from .sound.library import SoundLibrary
 from .sound.synth import SoundUnavailable
 from .sound.voice import WORDS
@@ -73,7 +85,8 @@ def create_app(
     hub = ProgressHub()
     jobs = JobQueue(store, hub, settings, command, transcribe)
     sounds = SoundLibrary(settings)
-    stage = StageServer(settings, store, sounds)
+    cue = CueLink(HubOptionsStore(settings.data_dir), store.load)
+    stage = StageServer(settings, store, sounds, cue)
 
     def stem_path(project: Project, stem_id: StemId) -> Path:
         stem = next((stem for stem in project.stems if stem.id == stem_id), None)
@@ -98,8 +111,10 @@ def create_app(
         stage.hub.bind_loop()
         await jobs.start()
         watcher = asyncio.create_task(watch_scores())
+        cue.start()
         yield
         watcher.cancel()
+        await cue.stop()
         await stage.close()
         await jobs.stop()
         sounds.close()
@@ -310,6 +325,14 @@ def create_app(
     @app.put("/api/setlist")
     async def save_setlist(setlist: Setlist) -> Setlist:
         return await stage.hub.save_setlist(setlist)
+
+    @app.put("/api/smart-cue", status_code=204)
+    async def choose_cue_hub(choice: Annotated[dict[str, object], Body()]) -> None:
+        """스마트 큐 허브의 주소를 정하고 연결하거나 끊습니다."""
+        try:
+            await cue.configure(HubChoice.model_validate(choice))
+        except ValidationError:
+            raise HTTPException(422, "허브 주소를 확인해 주세요. 예: 192.168.0.10:8080") from None
 
     @app.websocket("/ws/stage")
     async def stage_socket(socket: WebSocket, take_over: bool = False) -> None:

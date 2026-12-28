@@ -6,7 +6,7 @@ import { Link } from "./link";
 import { CLOSED, type Command, HOST, type OpenSession, type StageSnapshot } from "./messages";
 import { SessionClock } from "./session-clock";
 
-/** 소리의 시계와 세션 시계가 이만큼 벌어지면 팀원 화면을 다시 맞춥니다. */
+/** 소리의 시계와 세션 시계가 이만큼 벌어지면 팀원 화면과 스마트 큐를 다시 맞춥니다. */
 const DRIFT_SEC = 0.015;
 const CHECK_MS = 250;
 
@@ -24,7 +24,8 @@ interface Sent {
 }
 
 /**
- * 리더 PC에서 합주 세션을 맡습니다.
+ * 리더 PC에서 합주 세션을 맡습니다. 세션을 열지 않아도 소리의 위치는 서버에 늘 알려, 스마트 큐가
+ * 따라올 수 있게 합니다.
  *
  * 소리는 이 컴퓨터에서만 나오므로, 소리가 실제로 움직인 때와 위치를 팀원에게 알리는 일도 여기서만
  * 합니다. 다른 기기가 리더이면 그 기기의 명령대로 소리를 움직이고 결과를 알립니다.
@@ -145,13 +146,11 @@ export class StageHost {
     const before = this.open;
     this.set({ snapshot });
     this.lock();
-    if (!snapshot.open) {
-      this.sent = null;
-      return;
+    if (snapshot.open) {
+      const { number } = snapshot.transport;
+      this.answers = before ? Math.max(this.answers, number) : number;
     }
-    this.answers = Math.max(this.answers, snapshot.transport.number);
-    if (!before) this.answers = snapshot.transport.number;
-    if (!before || !this.sent) this.report();
+    if (!this.sent || (snapshot.open && !before)) this.report();
   }
 
   private lock(): void {
@@ -189,7 +188,7 @@ export class StageHost {
 
   /** 지금 소리의 위치를 알립니다. */
   private report(): void {
-    if (!this.open || !this.songId) return;
+    if (!this.songId) return;
     if (!this.clock.ready) {
       this.pending = true;
       return;
@@ -216,7 +215,7 @@ export class StageHost {
   private check(): void {
     const engine = this.session?.engine;
     if (this.pending) this.report();
-    if (!this.open || !this.sent || !engine?.isPlaying()) return;
+    if (!this.sent || !engine?.isPlaying()) return;
     const { position, at, loop } = this.sent;
     let expected = position + Math.max(0, this.clock.now() - at);
     if (loop && expected >= loop.to) {

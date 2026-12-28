@@ -27,11 +27,13 @@ interface Props {
   /** 합주 창이 열려 있는지 */
   staging: boolean;
   onStaging: (open: boolean) => void;
+  /** 이어 둔 스마트 큐 허브가 끊겼는지 */
+  hubLost: boolean;
 }
 
 export function LiveBar(props: Props) {
   const { session, state, onOpenList, view, onView, mixerOpen, onMixer } = props;
-  const { click, onClick, output, onOutput, staging, onStaging } = props;
+  const { click, onClick, output, onOutput, staging, onStaging, hubLost } = props;
   const { keyTarget, project, guide } = state;
   const changing = keyTarget !== project.edits.transpose;
   return (
@@ -47,7 +49,14 @@ export function LiveBar(props: Props) {
           믹서
         </Button>
         <Button on={staging} onClick={() => onStaging(!staging)}>
-          합주
+          {hubLost ? (
+            <>
+              <span className="block leading-tight">합주</span>
+              <span className="block text-sm leading-tight text-mute">허브 끊김</span>
+            </>
+          ) : (
+            "합주"
+          )}
         </Button>
       </div>
       <Stepper
