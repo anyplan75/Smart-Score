@@ -1,0 +1,41 @@
+# 비밀 파일 (이름만 적은 .env.example은 올려도 됨)
+비밀파일/*
+!비밀파일/.env.example
+.env*
+!.env.example
+.pass
+*.pem
+*.p8
+*.p12
+*.key
+*.keystore
+*.jks
+*.mobileprovision
+serviceAccount*.json
+
+# 설치된 패키지
+node_modules/
+
+# 빌드 산출물
+build/
+dist/
+out/
+release/
+.next/
+coverage/
+*.tsbuildinfo
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.gradle/
+local.properties
+
+# 실행 파일
+EXE/
+*.ipa
+*.apk
+*.aab
+
+# 로그와 시스템 파일
+*.log
+.DS_Store
