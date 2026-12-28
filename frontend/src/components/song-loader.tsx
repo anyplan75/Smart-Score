@@ -1,3 +1,4 @@
+// Copyright (c) 2026 anyplan75. All rights reserved.
 import { useEffect, useState } from "react";
 import { MixerEngine } from "@/audio/engine";
 import { fetchProject, fetchStem, ServerError } from "@/서버연결/api";

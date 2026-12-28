@@ -1,3 +1,4 @@
+// Copyright (c) 2026 anyplan75. All rights reserved.
 import { useRef } from "react";
 import type { SongSummary } from "@/서버연결/types";
 import { formatTime } from "./format";

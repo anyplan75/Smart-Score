@@ -32,12 +32,8 @@ def separate(
 ) -> DeviceRun[list[Stem]]:
     """스템을 WAV로 저장합니다. 진행률은 0~1로 알려 줍니다."""
     samples, sample_rate = soundfile.read(str(source), dtype="float32", always_2d=True)
-    model = Separator(MODEL_NAME)
-    audio = convert_audio(
-        torch.from_numpy(samples.T), sample_rate, model.samplerate, model.audio_channels
-    )
 
-    def run(device: str) -> dict[str, torch.Tensor]:
+    def run(device: str) -> tuple[dict[str, torch.Tensor], int]:
         furthest = 0.0
 
         def report(event: dict) -> None:
@@ -46,16 +42,21 @@ def separate(
                 furthest = max(furthest, event["segment_offset"] / event["audio_length"])
                 on_progress(furthest)
 
-        model.update_parameter(device=device, callback=report)
+        # 가속 장치에서 실패한 모델은 그 장치에 남아 있어 CPU에서 다시 쓸 수 없으므로 매번 새로 만듭니다.
+        model = Separator(MODEL_NAME, device=device, callback=report)
+        audio = convert_audio(
+            torch.from_numpy(samples.T), sample_rate, model.samplerate, model.audio_channels
+        )
         _, stems = model.separate_tensor(audio)
         stems = {name: stem.cpu() for name, stem in stems.items()}
         if not all(torch.isfinite(stem).all() for stem in stems.values()):
             # 가속 장치에서 숫자가 깨지면 소리가 망가지므로 실패로 보고 CPU로 다시 돌립니다.
             raise RuntimeError("분리 결과에 잘못된 값이 있습니다.")
-        return stems
+        return stems, model.samplerate
 
     outcome = run_with_fallback(run, requested_device, on_device)
-    saved = _save_stems(outcome.result, stems_dir, model.samplerate)
+    stems, model_rate = outcome.result
+    saved = _save_stems(stems, stems_dir, model_rate)
     on_progress(1.0)
     return DeviceRun(saved, outcome.device, outcome.fallback_reason)
 

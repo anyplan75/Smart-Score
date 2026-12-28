@@ -1,3 +1,4 @@
+// Copyright (c) 2026 anyplan75. All rights reserved.
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 

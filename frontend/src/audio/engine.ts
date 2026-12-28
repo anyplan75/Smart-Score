@@ -1,3 +1,4 @@
+// Copyright (c) 2026 anyplan75. All rights reserved.
 import { gainToDb, METER_FLOOR_DB } from "./mix";
 import type { StemId } from "@/서버연결/types";
 

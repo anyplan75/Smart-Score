@@ -1,3 +1,4 @@
+// Copyright (c) 2026 anyplan75. All rights reserved.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { type MixerEngine, PlaybackError } from "@/audio/engine";
 import { type Mix, trackGains, type TrackMix, UNITY_FADER } from "@/audio/mix";

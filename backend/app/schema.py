@@ -21,7 +21,7 @@ STEM_NAMES: dict[StemId, str] = {
     "bass": "베이스",
     "guitar": "기타",
     "piano": "피아노",
-    "other": "기타악기",
+    "other": "그 외",
 }
 
 ProcessingStatus = Literal["queued", "separating", "analyzing", "completed", "failed"]
@@ -153,5 +153,6 @@ class ProjectSummary(SchemaModel):
             title=project.title,
             created_at=project.created_at,
             duration_sec=project.audio.duration_sec,
-            processing=project.processing,
+            # 보내기를 기다리는 동안 작업이 값을 바꿔도 이 소식의 내용은 그대로여야 합니다.
+            processing=project.processing.model_copy(),
         )

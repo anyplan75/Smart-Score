@@ -1,3 +1,4 @@
+// Copyright (c) 2026 anyplan75. All rights reserved.
 import { useRef } from "react";
 import type { MixerEngine } from "@/audio/engine";
 import type { Project } from "@/서버연결/types";

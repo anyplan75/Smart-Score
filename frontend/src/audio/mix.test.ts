@@ -1,3 +1,4 @@
+// Copyright (c) 2026 anyplan75. All rights reserved.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { STEM_IDS } from "../서버연결/types.ts";

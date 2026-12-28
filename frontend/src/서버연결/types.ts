@@ -1,3 +1,4 @@
+// Copyright (c) 2026 anyplan75. All rights reserved.
 // 백엔드 app/schema.py의 project.json 구조와 같아야 합니다.
 
 export const STEM_IDS = ["vocals", "drums", "bass", "guitar", "piano", "other"] as const;

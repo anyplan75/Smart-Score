@@ -1,3 +1,4 @@
+// Copyright (c) 2026 anyplan75. All rights reserved.
 "use client";
 
 import { useEffect, useState } from "react";

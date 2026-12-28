@@ -17,7 +17,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from app.config import Settings
 from app.main import create_app
-from app.schema import AudioSource, Project
+from app.schema import AudioSource, Project, ProjectSummary
 from app.storage import ProjectStore
 
 ORIGIN = "http://127.0.0.1:3710"
@@ -157,6 +157,26 @@ def test_progress_is_pushed_in_order(tmp_path: Path) -> None:
         # 나중에 접속해도 현재 상태를 바로 받습니다.
         with client.websocket_connect(SOCKET_URL, headers={"origin": ORIGIN}) as socket:
             assert socket.receive_json()["processing"]["status"] == "completed"
+
+
+def test_waiting_update_is_not_changed_by_later_work() -> None:
+    project = Project(
+        id="a",
+        title="곡",
+        audio=AudioSource(
+            path="source/original.wav",
+            original_name="곡.wav",
+            format="wav",
+            duration_sec=6,
+            sample_rate=44_100,
+            channels=2,
+            size_bytes=1,
+        ),
+    )
+    project.processing.status = "analyzing"
+    waiting = ProjectSummary.from_project(project)
+    project.processing.status = "completed"
+    assert waiting.processing.status == "analyzing"
 
 
 def test_worker_error_is_shown_and_queue_continues(tmp_path: Path) -> None:

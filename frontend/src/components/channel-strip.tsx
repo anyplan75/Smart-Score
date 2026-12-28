@@ -1,3 +1,4 @@
+// Copyright (c) 2026 anyplan75. All rights reserved.
 import { useRef } from "react";
 import type { MixerEngine } from "@/audio/engine";
 import { faderToDb, formatDb, METER_FLOOR_DB, type TrackMix } from "@/audio/mix";

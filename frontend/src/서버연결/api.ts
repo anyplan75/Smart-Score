@@ -1,3 +1,4 @@
+// Copyright (c) 2026 anyplan75. All rights reserved.
 import type { Project, SongSummary, StemId } from "./types";
 
 const SERVER_URL = process.env.NEXT_PUBLIC_SCOREFORGE_API ?? "http://127.0.0.1:8710";
