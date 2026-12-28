@@ -24,11 +24,10 @@ const INITIAL_TRACK: TrackMix = {
 interface Props {
   session: SongSession;
   transcription: Transcription;
-  listOpen: boolean;
-  onList: (open: boolean) => void;
+  onOpenList?: () => void;
 }
 
-export function Workspace({ session, transcription, listOpen, onList }: Props) {
+export function Workspace({ session, transcription, onOpenList }: Props) {
   const { engine } = session;
   const state = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
   const { project, grid, midiReady, guide } = state;
@@ -93,8 +92,7 @@ export function Workspace({ session, transcription, listOpen, onList }: Props) {
       <LiveBar
         session={session}
         state={state}
-        listOpen={listOpen}
-        onList={onList}
+        onOpenList={onOpenList}
         view={view}
         onView={changeView}
         mixerOpen={mixerOpen}

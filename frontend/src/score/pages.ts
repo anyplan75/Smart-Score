@@ -39,6 +39,11 @@ export class TimePath {
     this.xs = points.map(([, x]) => x);
   }
 
+  /** 첫 음의 가로 위치 */
+  get start(): number {
+    return this.xs[0];
+  }
+
   xAt(time: number): number {
     const { times, xs } = this;
     const index = lastIndexAt(times, time);

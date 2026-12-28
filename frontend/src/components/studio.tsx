@@ -61,6 +61,7 @@ export function Studio() {
           canUpload={connected === true}
           onSelect={select}
           onUpload={upload}
+          onClose={ready ? () => setListChoice(false) : undefined}
         />
       )}
       <main className="flex min-w-0 flex-1 flex-col">
@@ -71,8 +72,7 @@ export function Studio() {
             key={selected.id}
             songId={selected.id}
             transcription={selected.transcription}
-            listOpen={listOpen}
-            onList={setListChoice}
+            onOpenList={listOpen ? undefined : () => setListChoice(true)}
           />
         )}
         {selected && !ready && <SongProgress song={selected} />}

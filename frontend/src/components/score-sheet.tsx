@@ -15,11 +15,16 @@ import { useFrame } from "./use-frame";
 const HEAD_ROOM = 64;
 // 코드가 이보다 가까이 이어지면 뒤의 코드만 적습니다(화면 픽셀).
 const CLOSEST_CHORDS = 14;
+// 이어지는 코드를 적는 데 필요한 폭(화면 픽셀)
+const CARRIED_WIDTH = 72;
+const CHORD_TOP = 26;
 const LARGEST_SCALE = 1.15;
 const SMALLEST_SCALE = 0.6;
 
 interface Label {
   key: string;
+  /** 앞 줄에서 이어지는 코드 */
+  carried?: boolean;
   x: number;
   y: number;
   text: string;
@@ -111,11 +116,11 @@ export function ScoreSheet({ view, grid, engine, turnBeats }: Props) {
             {text}
           </span>
         ))}
-        {layout?.chords.map(({ key, x, y, text }) => (
+        {layout?.chords.map(({ key, x, y, text, carried }) => (
           <span
             key={key}
             data-testid="score-chord"
-            className="pointer-events-none absolute text-2xl leading-8 font-extrabold text-play"
+            className={`pointer-events-none absolute text-2xl leading-8 font-extrabold text-play ${carried ? "opacity-55" : ""}`}
             style={{ left: x, top: y }}
           >
             {text}
@@ -305,7 +310,11 @@ function measure(view: ScoreView, lookup: AlphaTab.rendering.BoundsLookup): Layo
     const info = view.bars[chord.bar];
     const time = info.start_sec + chord.place * (info.end_sec - info.start_sec);
     const { x, y } = place(chord.bar, time);
-    return { key: `${index}`, x: x - 4, y: y + 26, text: chord.symbol };
+    return { key: `${index}`, x: x - 4, y: y + CHORD_TOP, text: chord.symbol };
+  });
+  const visible = chords.filter(({ x, y }, index) => {
+    const next = chords[index + 1];
+    return !next || next.y !== y || next.x - x > CLOSEST_CHORDS;
   });
   return {
     view,
@@ -313,15 +322,25 @@ function measure(view: ScoreView, lookup: AlphaTab.rendering.BoundsLookup): Layo
     systemOfBar,
     paths,
     bars,
-    chords: chords.filter(({ x, y }, index) => {
-      const next = chords[index + 1];
-      return !next || next.y !== y || next.x - x > CLOSEST_CHORDS;
-    }),
+    chords: [...visible, ...carriedChords(visible, systems, paths)],
     sections: view.sections.map(({ id, bar, label }) => {
       const { y } = place(bar, view.bars[bar].start_sec);
       return { key: id, x: bars[bar].left, y: y + 2, text: label };
     }),
   };
+}
+
+/** 줄이 바뀌어도 지금 코드를 알 수 있게, 앞 줄에서 이어지는 코드를 줄 처음에 한 번 더 적습니다. */
+function carriedChords(chords: Label[], systems: SystemBox[], paths: TimePath[]): Label[] {
+  return systems.flatMap(({ top, bottom }, index) => {
+    const before = chords.findLast((chord) => chord.y < top);
+    const x = paths[index].start - 4;
+    const crowded = chords.some(
+      (chord) => chord.y >= top && chord.y < bottom && chord.x - x < CARRIED_WIDTH,
+    );
+    if (!before || crowded) return [];
+    return [{ key: `carried-${index}`, carried: true, x, y: top + CHORD_TOP, text: before.text }];
+  });
 }
 
 function clamp(value: number, low: number, high: number): number {

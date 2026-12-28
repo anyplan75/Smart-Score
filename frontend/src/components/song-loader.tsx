@@ -16,11 +16,10 @@ const INITIAL: LoadState = { status: "loading", count: 0, total: 6 };
 interface Props {
   songId: string;
   transcription: Transcription;
-  listOpen: boolean;
-  onList: (open: boolean) => void;
+  onOpenList?: () => void;
 }
 
-export function SongLoader({ songId, transcription, listOpen, onList }: Props) {
+export function SongLoader({ songId, transcription, onOpenList }: Props) {
   const [state, setState] = useState<LoadState>(INITIAL);
   const [attempt, setAttempt] = useState(0);
 
@@ -67,8 +66,7 @@ export function SongLoader({ songId, transcription, listOpen, onList }: Props) {
       <Workspace
         session={state.session}
         transcription={transcription}
-        listOpen={listOpen}
-        onList={onList}
+        onOpenList={onOpenList}
       />
     );
   }
