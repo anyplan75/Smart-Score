@@ -39,10 +39,12 @@ from .schema import (
     ProjectSummary,
     StemId,
 )
-from .score_view import TUNINGS, ScoreView, Setup, TuningName, build_score
+from .score_view import ScoreView, TuningName, view_score
 from .sound.library import SoundLibrary
 from .sound.synth import SoundUnavailable
 from .sound.voice import WORDS
+from .stage.server import StageServer, StageUnavailable
+from .stage.setlist import Setlist
 from .storage import ProjectNotFound, ProjectStore
 
 logger = logging.getLogger("scoreforge.server")
@@ -71,6 +73,7 @@ def create_app(
     hub = ProgressHub()
     jobs = JobQueue(store, hub, settings, command, transcribe)
     sounds = SoundLibrary(settings)
+    stage = StageServer(settings, store, sounds)
 
     def stem_path(project: Project, stem_id: StemId) -> Path:
         stem = next((stem for stem in project.stems if stem.id == stem_id), None)
@@ -81,11 +84,23 @@ def create_app(
             raise HTTPException(404, "스템 파일이 없습니다.")
         return path
 
+    async def watch_scores() -> None:
+        """음표를 다시 찾으면 합주 중인 팀원 화면의 악보도 새로 받게 합니다."""
+        with hub.listen() as updates:
+            while True:
+                summary = await updates.get()
+                if summary.transcription.status == "completed":
+                    stage.hub.song_changed(summary.id)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         store.remove_incomplete()
+        stage.hub.bind_loop()
         await jobs.start()
+        watcher = asyncio.create_task(watch_scores())
         yield
+        watcher.cancel()
+        await stage.close()
         await jobs.stop()
         sounds.close()
 
@@ -132,6 +147,10 @@ def create_app(
     async def sound_unavailable(_: Request, error: SoundUnavailable) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=503)
 
+    @app.exception_handler(StageUnavailable)
+    async def stage_unavailable(_: Request, error: StageUnavailable) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=503)
+
     @app.get("/api/projects")
     def list_projects() -> list[ProjectSummary]:
         return [ProjectSummary.from_project(project) for project in store.list()]
@@ -172,16 +191,7 @@ def create_app(
         capo: Annotated[int, Query(ge=0, le=7)] = 0,
         tuning: TuningName = "standard",
     ) -> ScoreView:
-        """악기를 하나만 고르면 카포와 조율에 맞춘 운지와 코드로 돌려줍니다."""
-        project = store.load(project_id)
-        if project.analysis is None:
-            raise HTTPException(409, "음원 분석이 끝난 뒤에 볼 수 있습니다.")
-        setups: dict[StemId, Setup] = {}
-        if len(stem) == 1 and stem[0] in TUNINGS:
-            if tuning not in TUNINGS[stem[0]]:
-                raise HTTPException(422, "이 악기에 없는 조율입니다.")
-            setups[stem[0]] = Setup(capo, tuning)
-        return build_score(project, stem, setups)
+        return view_score(store.load(project_id), stem, capo, tuning)
 
     @app.put("/api/projects/{project_id}/edits")
     def save_edits(project_id: str, edits: Edits) -> Project:
@@ -199,7 +209,9 @@ def create_app(
                 project, original, edits.model_copy(update={"revision": edits.revision + 1})
             )
 
-        return store.update(project_id, change)
+        project = store.update(project_id, change)
+        stage.hub.song_changed(project_id)
+        return project
 
     @app.get("/api/projects/{project_id}/files/{file_id}")
     def get_file(project_id: str, file_id: str) -> FileResponse:
@@ -285,6 +297,26 @@ def create_app(
             raise
         jobs.enqueue(project)
         return project
+
+    @app.post("/api/stage/open", status_code=204)
+    async def open_stage(secure: bool = False) -> None:
+        """합주 세션을 엽니다. 이때부터 닫을 때까지만 같은 네트워크에서 들어올 수 있습니다."""
+        await stage.open(secure)
+
+    @app.post("/api/stage/close", status_code=204)
+    async def close_stage() -> None:
+        await stage.close()
+
+    @app.put("/api/setlist")
+    async def save_setlist(setlist: Setlist) -> Setlist:
+        return await stage.hub.save_setlist(setlist)
+
+    @app.websocket("/ws/stage")
+    async def stage_socket(socket: WebSocket) -> None:
+        if socket.headers.get("origin") not in settings.allowed_origins:
+            await socket.close(code=1008)
+            return
+        await stage.hub.serve_host(socket)
 
     @app.websocket("/ws/progress")
     async def progress_socket(socket: WebSocket) -> None:
