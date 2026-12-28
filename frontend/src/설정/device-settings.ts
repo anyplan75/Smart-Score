@@ -2,6 +2,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { DEFAULT_PEDAL, type PedalMap } from "@/controls/pedal";
 import type { TuningName } from "@/서버연결/types";
 
 export interface InstrumentSetup {
@@ -30,6 +31,13 @@ export interface DeviceSettings {
   /** "곡 번호/악기"마다의 카포와 조율 */
   setups: Record<string, InstrumentSetup>;
   stage: StageSettings;
+  /** 화면에 맞춘 악보 크기에 곱하는 배율 */
+  zoom: number;
+  pedal: PedalMap;
+  /** 웹 MIDI를 쓰겠다고 켰는지 */
+  midi: boolean;
+  /** 자동 잠금을 꺼 달라는 안내를 닫았는지 */
+  sleepNoticeClosed: boolean;
 }
 
 const KEY = "scoreforge.device-settings";
@@ -37,8 +45,13 @@ const DEFAULTS: DeviceSettings = {
   turnBeats: 2,
   setups: {},
   stage: { bar: true, focus: true, notice: true, lights: true, contrast: true },
+  zoom: 1,
+  pedal: DEFAULT_PEDAL,
+  midi: false,
+  sleepNoticeClosed: false,
 };
 export const MAX_TURN_BEATS = 8;
+export const ZOOMS: readonly number[] = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2];
 export const STANDARD_SETUP: InstrumentSetup = { capo: 0, tuning: "standard" };
 
 let current: DeviceSettings | null = null;
@@ -48,7 +61,12 @@ function read(): DeviceSettings {
   if (current === null) {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-      current = { ...DEFAULTS, ...saved, stage: { ...DEFAULTS.stage, ...saved.stage } };
+      current = {
+        ...DEFAULTS,
+        ...saved,
+        stage: { ...DEFAULTS.stage, ...saved.stage },
+        pedal: { ...DEFAULTS.pedal, ...saved.pedal },
+      };
     } catch {
       // 저장소를 쓸 수 없거나 내용이 깨졌으면 기본값으로 시작합니다.
       current = DEFAULTS;

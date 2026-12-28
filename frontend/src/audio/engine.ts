@@ -1,5 +1,6 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import { type Loop, PlaybackClock } from "@/timing/clock";
+import type { Player } from "@/timing/player";
 import { gainToDb, METER_FLOOR_DB, type Source } from "./mix";
 import type { StemId } from "@/서버연결/types";
 
@@ -40,13 +41,19 @@ export interface TrackSounds {
 
 export class PlaybackError extends Error {}
 
+/** 지금부터 delay초 뒤에 곡의 position이 들립니다. */
+export interface Anchor {
+  position: number;
+  delay: number;
+}
+
 /**
  * 원곡 6트랙, 미디 연주, 클릭, 음성 안내를 하나의 시계로 재생합니다.
  *
  * 모든 소리는 곡과 길이가 같은 데이터이고 똑같은 시각과 위치에서 시작하므로 표본 단위로 맞습니다.
  * 원곡과 미디는 늘 함께 흐르고 들리는 쪽만 바꾸기 때문에, 재생 중에 바꿔도 위치가 밀리지 않습니다.
  */
-export class BandEngine {
+export class BandEngine implements Player {
   readonly duration: number;
   readonly clock = new PlaybackClock();
   private readonly context: AudioContext;
@@ -60,6 +67,8 @@ export class BandEngine {
   private readonly listeners = new Set<() => void>();
   private timer: ConstantSourceNode | null = null;
   private starting = false;
+  /** 다른 기기가 리더인 동안에는 이 화면의 버튼으로 소리를 움직이지 않습니다. */
+  locked = false;
 
   private constructor(context: AudioContext, originals: Map<StemId, AudioBuffer>) {
     this.context = context;
@@ -88,7 +97,7 @@ export class BandEngine {
     };
     // 이어폰이 빠지거나 전화가 와서 시스템이 소리를 멈추면 화면도 멈춤으로 맞춥니다.
     context.onstatechange = () => {
-      if (this.clock.running && context.state !== "running") this.pause();
+      if (this.clock.running && context.state !== "running") this.obey(() => this.pause());
     };
   }
 
@@ -133,8 +142,25 @@ export class BandEngine {
     return Math.min(this.duration, this.clock.songAt(this.heardTime));
   }
 
+  /** 다른 기기의 화면을 맞출 기준점. 소리가 스피커로 나오기까지 걸리는 시간도 들어 있습니다. */
+  anchor(): Anchor {
+    const delay = this.clock.running ? Math.max(0, this.clock.startsAt - this.heardTime) : 0;
+    return { position: this.position(), delay };
+  }
+
+  /** 잠겨 있어도 리더의 명령은 따릅니다. */
+  obey<Result>(action: () => Result): Result {
+    const { locked } = this;
+    this.locked = false;
+    try {
+      return action();
+    } finally {
+      this.locked = locked;
+    }
+  }
+
   async play(): Promise<void> {
-    if (this.clock.running || this.starting) return;
+    if (this.locked || this.clock.running || this.starting) return;
     this.starting = true;
     try {
       await this.resumeContext();
@@ -146,12 +172,13 @@ export class BandEngine {
   }
 
   pause(): void {
-    if (!this.clock.running) return;
+    if (this.locked || !this.clock.running) return;
     this.halt(this.position());
     this.notify();
   }
 
   seek(seconds: number): void {
+    if (this.locked) return;
     const target = this.playable(seconds);
     if (this.clock.running) {
       this.halt(target);
@@ -171,7 +198,7 @@ export class BandEngine {
     const snap = (seconds: number) => Math.round(seconds * SAMPLE_RATE) / SAMPLE_RATE;
     this.repeat = loop && { from: snap(loop.from), to: snap(Math.min(loop.to, this.duration)) };
     if (this.playable(position) !== position) {
-      this.seek(position);
+      this.obey(() => this.seek(position));
       return;
     }
     if (this.clock.running) {

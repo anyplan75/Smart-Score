@@ -45,13 +45,15 @@ interface StepperProps {
 export function Stepper({ label, value, width = "w-14", down, up }: StepperProps) {
   return (
     <Group label={label}>
-      <Button aria-label={down.label} disabled={down.disabled} onClick={down.onClick} className="w-14 text-2xl">
+      <Button
+        aria-label={down.label}
+        disabled={down.disabled}
+        onClick={down.onClick}
+        className="w-14 text-2xl"
+      >
         −
       </Button>
-      <output
-        aria-label={`${label} 값`}
-        className={`${width} text-center text-xl font-bold tabular-nums`}
-      >
+      <output aria-label={`${label} 값`} className={`${width} text-center text-xl font-bold tabular-nums`}>
         {value}
       </output>
       <Button aria-label={up.label} disabled={up.disabled} onClick={up.onClick} className="w-14 text-2xl">
@@ -87,5 +89,6 @@ export function Select<T extends string>({ label, value, options, onChange }: Se
 
 /** 글자를 적는 칸이면 단축키를 쓰지 않습니다. */
 export function isTyping(target: EventTarget | null): boolean {
+  if (target instanceof HTMLTextAreaElement) return true;
   return target instanceof HTMLInputElement && target.type !== "range";
 }

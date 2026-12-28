@@ -14,6 +14,7 @@ from pathlib import Path
 
 from ..config import BACKEND_DIR, Settings
 from ..schema import Project, StemId
+from .mix import write_mix
 from .synth import MidiPlayer, SoundUnavailable
 from .voice import VoiceGuide
 
@@ -67,9 +68,31 @@ class SoundLibrary:
             ),
         )
 
-    def _cached(self, folder: Path, name: str, version: str, make: Callable[[Path], None]) -> Path:
+    def practice_mix(self, folder: Path, project: Project) -> Path:
+        """팀원이 연습할 때 듣는 원곡. 여섯 악기를 지금 키로 섞어 파일 하나로 만듭니다."""
+        semitones = project.edits.transpose
+
+        def make(target: Path) -> None:
+            sources = []
+            for stem in project.stems:
+                source = folder / stem.path
+                if semitones and stem.id != "drums":
+                    source = self.shifted_stem(folder, source, stem.id, semitones)
+                sources.append(source)
+            write_mix(sources, target)
+
+        return self._cached(folder, "practice", f"{semitones:+d}", make, "flac")
+
+    def _cached(
+        self,
+        folder: Path,
+        name: str,
+        version: str,
+        make: Callable[[Path], None],
+        extension: str = "wav",
+    ) -> Path:
         cache = folder / "cache"
-        path = cache / f"{name}.{version}.wav"
+        path = cache / f"{name}.{version}.{extension}"
         with self._guard:
             lock = self._locks.setdefault(path, threading.Lock())
         with lock:
@@ -84,7 +107,7 @@ class SoundLibrary:
             finally:
                 temporary.unlink(missing_ok=True)
         files = sorted(
-            cache.glob(f"{name}.*.wav"), key=lambda item: item.stat().st_mtime, reverse=True
+            cache.glob(f"{name}.*.{extension}"), key=lambda item: item.stat().st_mtime, reverse=True
         )
         for old in files[_KEPT:]:
             old.unlink(missing_ok=True)

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { SessionState, SongSession } from "@/session/song-session";
 import { fetchScore, ServerError } from "@/서버연결/api";
 import type { Project, ScoreView, StemId } from "@/서버연결/types";
+import type { Section } from "@/timing/sections";
 import {
   changeSettings,
   type InstrumentSetup,
@@ -13,6 +14,7 @@ import { Button } from "./controls";
 import { PartPicker, usablePart } from "./part-picker";
 import { ScoreSettings } from "./score-settings";
 import { ScoreSheet, type StageNotice } from "./score-sheet";
+import { useNamedSections } from "./use-named-sections";
 
 const PART_NAMES: Partial<Record<StemId, string>> = {
   guitar: "기타 타브",
@@ -23,12 +25,14 @@ const PART_NAMES: Partial<Record<StemId, string>> = {
 interface Props {
   session: SongSession;
   state: SessionState;
+  sections: readonly Section[];
   noticeRef: StageNotice;
+  locked: boolean;
   large: boolean;
   onEnlarge: () => void;
 }
 
-export function ScorePanel({ session, state, noticeRef, large, onEnlarge }: Props) {
+export function ScorePanel({ session, state, sections, noticeRef, locked, large, onEnlarge }: Props) {
   const { engine } = session;
   const { project, grid, marks, looping } = state;
   const settings = useDeviceSettings();
@@ -39,7 +43,8 @@ export function ScorePanel({ session, state, noticeRef, large, onEnlarge }: Prop
   const stem = wanted === "all" ? null : single;
   const setupKey = `${project.id}/${stem}`;
   const setup = settings.setups[setupKey] ?? STANDARD_SETUP;
-  const { view, error } = useScore(project, wanted === "all" ? "all" : single, setup);
+  const { view: plain, error } = useScore(project, wanted === "all" ? "all" : single, setup);
+  const view = useNamedSections(plain, sections);
   const unplayable = stem ? (view?.parts[0]?.unplayable ?? 0) : 0;
 
   const changeSetup = (change: Partial<InstrumentSetup>) =>
@@ -63,16 +68,26 @@ export function ScorePanel({ session, state, noticeRef, large, onEnlarge }: Prop
             all={{ on: wanted === "all", onSelect: () => setWanted("all") }}
           />
           <div role="group" aria-label="구간 반복" className="flex gap-2">
-            <Button on={marks.a !== null} aria-label="여기를 A로" onClick={() => session.mark("a")}>
+            <Button
+              disabled={locked}
+              on={marks.a !== null}
+              aria-label="여기를 A로"
+              onClick={() => session.mark("a")}
+            >
               A
             </Button>
-            <Button on={marks.b !== null} aria-label="여기를 B로" onClick={() => session.mark("b")}>
+            <Button
+              disabled={locked}
+              on={marks.b !== null}
+              aria-label="여기를 B로"
+              onClick={() => session.mark("b")}
+            >
               B
             </Button>
             <Button
               on={looping}
               color="bg-solo"
-              disabled={marks.a === null || marks.b === null}
+              disabled={locked || marks.a === null || marks.b === null}
               onClick={() => session.setLooping(!looping)}
             >
               반복
@@ -112,6 +127,7 @@ export function ScorePanel({ session, state, noticeRef, large, onEnlarge }: Prop
             turnBeats={settings.turnBeats}
             stage={settings.stage}
             noticeRef={noticeRef}
+            zoom={settings.zoom}
           />
         )}
       </div>

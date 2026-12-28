@@ -1,14 +1,14 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import { useRef, useState } from "react";
-import type { BandEngine } from "@/audio/engine";
 import type { BeatGrid } from "@/timing/beat-grid";
+import type { Player } from "@/timing/player";
 import type { StageSettings } from "@/설정/device-settings";
 import type { StageNotice } from "./score-sheet";
 import { useFrame } from "./use-frame";
 
 interface Props {
   grid: BeatGrid;
-  engine: BandEngine;
+  engine: Player;
   stage: StageSettings;
   noticeRef: StageNotice;
 }

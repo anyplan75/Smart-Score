@@ -42,6 +42,10 @@ export interface Cover {
 
 export interface Layout {
   view: ScoreView;
+  /** 그린 크기의 배율 */
+  scale: number;
+  /** 더 키우면 연주하는 줄이 화면 밖으로 잘리는 크기인지 */
+  largest: boolean;
   /** 줄이 없이 옆으로 길게 이어지는 악보 */
   strip: boolean;
   systems: Span[];
@@ -64,6 +68,8 @@ export class Sheet {
   private readonly resize: ResizeObserver;
   private view: ScoreView | null = null;
   private strip = false;
+  private zoom = 1;
+  private largest = false;
 
   constructor(
     at: AlphaTabModule,
@@ -81,7 +87,8 @@ export class Sheet {
       const lookup = this.api.boundsLookup;
       // 악기를 빠르게 바꾸면 앞서 그리던 악보의 결과가 늦게 올 수 있습니다. 지금 악보의 것만 씁니다.
       if (!view || !lookup || !matches(view, lookup, this.strip) || this.fit(lookup)) return;
-      onLayout(measure(view, lookup, this.strip, this.api.settings.display.scale));
+      const { scale } = this.api.settings.display;
+      onLayout({ ...measure(view, lookup, this.strip, scale), scale, largest: this.largest });
     });
     this.resize = new ResizeObserver(() => {
       // 화면이 커지면 옆으로 길게 그리던 악보도 다시 여러 줄로 그릴 수 있습니다.
@@ -90,8 +97,10 @@ export class Sheet {
     this.resize.observe(frame);
   }
 
-  show(view: ScoreView, palette?: Palette): void {
+  /** zoom은 화면에 맞춘 크기에 곱하는 배율입니다. */
+  show(view: ScoreView, palette?: Palette, zoom = this.zoom): void {
     this.view = view;
+    this.zoom = zoom;
     if (palette) this.paint(palette);
     // 여러 악기를 함께 그리면 한 줄이 화면만큼 높아서 두 줄이 들어가지 않습니다.
     this.setStrip(view.parts.length > 1);
@@ -157,13 +166,18 @@ export class Sheet {
     const { display } = this.api.settings;
     const room = this.frame.clientHeight / (this.strip ? 1 : 2) - HEAD_ROOM;
     const wanted = (display.scale * room) / tallest;
-    if (!this.strip && wanted < SMALLEST_PAGE_SCALE && display.scale <= SMALLEST_PAGE_SCALE) {
+    const drawnLargest = display.scale <= SMALLEST_PAGE_SCALE * Math.max(1, this.zoom);
+    if (!this.strip && wanted < SMALLEST_PAGE_SCALE && drawnLargest) {
       this.setStrip(true);
       this.draw();
       return true;
     }
     const smallest = this.strip ? SMALLEST_STRIP_SCALE : SMALLEST_PAGE_SCALE;
-    const scale = Math.floor(Math.min(LARGEST_SCALE, Math.max(smallest, wanted)) * 20) / 20;
+    const fitted = Math.min(LARGEST_SCALE, Math.max(smallest, wanted)) * this.zoom;
+    // 직접 키우더라도 연주하는 한 줄은 위아래가 잘리지 않아야 합니다.
+    const limit = this.strip ? wanted : (display.scale * (this.frame.clientHeight - HEAD_ROOM)) / tallest;
+    this.largest = fitted >= limit;
+    const scale = Math.floor(Math.min(fitted, Math.max(limit, smallest)) * 20) / 20;
     if (Math.abs(scale - display.scale) < 0.049) return false;
     // 크기를 바꾸면 줄 나눔이 달라져 높이도 조금 변하므로, 커지는 쪽은 여유가 있을 때만 바꿉니다.
     if (scale > display.scale && scale - display.scale < 0.12) return false;
@@ -217,7 +231,7 @@ function measure(
   lookup: AlphaTab.rendering.BoundsLookup,
   strip: boolean,
   scale: number,
-): Layout {
+): Omit<Layout, "scale" | "largest"> {
   const systems: Span[] = [];
   const systemOfBar: number[] = [];
   const paths: TimePath[] = [];

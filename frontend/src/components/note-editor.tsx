@@ -2,11 +2,12 @@
 import { useEffect, useState } from "react";
 import * as changes from "@/session/changes";
 import type { SessionState, SongSession } from "@/session/song-session";
-import type { SongFormMarker, StemId } from "@/서버연결/types";
+import type { StemId } from "@/서버연결/types";
 import { Button, isTyping } from "./controls";
 import { ChordTools, NoteTools, SectionTools, SongTools } from "./edit-tools";
 import { PartPicker, usablePart } from "./part-picker";
 import { type NoteMoves, PianoRoll, type Selected } from "./piano-roll";
+import { useSectionEdits } from "./use-section-edits";
 
 const ZOOMS = [30, 60, 110, 200, 360];
 const TOOL_ROW = "flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2";
@@ -29,9 +30,7 @@ export function NoteEditor({ session, state }: Props) {
   const pristine = changes.isPristine(project.edits);
 
   const move = (moves: NoteMoves) =>
-    stem
-      ? session.edit((edits) => changes.moveNotes(edits, stem, moves))
-      : Promise.resolve();
+    stem ? session.edit((edits) => changes.moveNotes(edits, stem, moves)) : Promise.resolve();
 
   const remove = () => {
     if (selected.kind !== "notes" || !stem) return;
@@ -59,39 +58,8 @@ export function NoteEditor({ session, state }: Props) {
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
-  const changeSection = (change: (section: SongFormMarker) => SongFormMarker | null) => {
-    if (selected.kind !== "section") return;
-    const { id } = selected;
-    void session.edit((edits, current) =>
-      changes.changeSections(edits, current, (sections) =>
-        sections.flatMap((section) => {
-          if (section.id !== id) return [section];
-          const changed = change(section);
-          return changed ? [changed] : [];
-        }),
-      ),
-    );
-  };
-
-  const addSection = () => {
-    const bar = grid.bars[Math.max(0, grid.barAt(engine.position()))];
-    if (!bar) return;
-    const id = crypto.randomUUID().slice(0, 12);
-    void session
-      .edit((edits, current) =>
-        changes.changeSections(edits, current, (sections) => [
-          ...sections.filter((section) => Math.abs(section.time_sec - bar.start) > 0.05),
-          { id, cue_id: null, time_sec: bar.start, label: "Verse" },
-        ]),
-      )
-      .then(() => setSelected({ kind: "section", id }));
-  };
-
-  const moveSection = (bars: number) =>
-    changeSection((section) => {
-      const target = grid.bars[grid.barAt(section.time_sec) + bars];
-      return target ? { ...section, time_sec: target.start } : section;
-    });
+  const sections = useSectionEdits(session, state);
+  const addSection = () => void sections.add().then((id) => id && setSelected({ kind: "section", id }));
 
   return (
     <section aria-label="수정" className="flex min-h-0 flex-1 flex-col">
@@ -157,10 +125,10 @@ export function NoteEditor({ session, state }: Props) {
           {selected.kind === "section" && (
             <SectionTools
               label={project.song_form.find((item) => item.id === selected.id)?.label ?? ""}
-              onRename={(label) => changeSection((section) => ({ ...section, label }))}
-              onMove={moveSection}
+              onRename={(label) => sections.rename(selected.id, label)}
+              onMove={(bars) => sections.move(selected.id, bars)}
               onDelete={() => {
-                changeSection(() => null);
+                sections.remove(selected.id);
                 setSelected(NOTHING);
               }}
               onClose={() => setSelected(NOTHING)}
@@ -194,9 +162,7 @@ function stillThere(selected: Selected, state: SessionState, stem: StemId | null
   }
   if (selected.kind === "notes") {
     const part = project.performances.find((item) => item.stem_id === stem);
-    const ids = new Set(
-      part?.notes.filter((note) => selected.ids.has(note.id)).map((note) => note.id),
-    );
+    const ids = new Set(part?.notes.filter((note) => selected.ids.has(note.id)).map((note) => note.id));
     if (ids.size === selected.ids.size) return selected;
     return ids.size > 0 ? { kind: "notes", ids } : NOTHING;
   }

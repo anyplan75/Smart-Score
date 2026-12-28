@@ -52,4 +52,17 @@ export class TimePath {
     const ratio = (time - times[index]) / (times[index + 1] - times[index]);
     return xs[index] + ratio * (xs[index + 1] - xs[index]);
   }
+
+  /** from부터 to 앞까지의 음 가운데 x에 가장 가까운 음의 시각. 음이 없으면 null입니다. */
+  nearest(x: number, from: number, to: number): number | null {
+    let best: number | null = null;
+    let distance = Infinity;
+    this.times.forEach((time, index) => {
+      const away = Math.abs(this.xs[index] - x);
+      if (time < from || time >= to || away >= distance) return;
+      best = time;
+      distance = away;
+    });
+    return best;
+  }
 }

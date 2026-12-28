@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Literal
 
+from fastapi import HTTPException
 from pydantic import BaseModel
 
 from .export.layout import (
@@ -130,6 +131,18 @@ class Setup:
 
     capo: int = 0
     tuning: str = "standard"
+
+
+def view_score(project: Project, stems: list[StemId], capo: int, tuning: TuningName) -> ScoreView:
+    """악기를 하나만 고르면 카포와 조율에 맞춘 운지와 코드로 돌려줍니다."""
+    if project.analysis is None:
+        raise HTTPException(409, "음원 분석이 끝난 뒤에 볼 수 있습니다.")
+    setups: dict[StemId, Setup] = {}
+    if len(stems) == 1 and stems[0] in TUNINGS:
+        if tuning not in TUNINGS[stems[0]]:
+            raise HTTPException(422, "이 악기에 없는 조율입니다.")
+        setups[stems[0]] = Setup(capo, tuning)
+    return build_score(project, stems, setups)
 
 
 def build_score(project: Project, stems: list[StemId], setups: dict[StemId, Setup]) -> ScoreView:

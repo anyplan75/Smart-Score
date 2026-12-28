@@ -1,12 +1,12 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
-import { type MouseEvent, type RefObject, useEffect, useRef, useState } from "react";
-import type { BandEngine } from "@/audio/engine";
+import { type MouseEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { loadAlphaTab } from "@/score/alphatab";
 import { chooseFirst } from "@/score/pages";
 import { BAR_LIGHT, BEAT_BAR, PALETTES, type Palette } from "@/score/palette";
 import { HEAD_ROOM, type Layout, Sheet } from "@/score/sheet";
 import { barAt, blinkOn, type Focus, focusOf, loopBars, nextBar, settle } from "@/score/stage";
 import type { BeatGrid } from "@/timing/beat-grid";
+import type { Player } from "@/timing/player";
 import type { StemId, ScoreView } from "@/서버연결/types";
 import type { StageSettings } from "@/설정/device-settings";
 import { TRACK_COLORS } from "./tracks";
@@ -16,6 +16,8 @@ const THICK = 10;
 const THIN = 4;
 const GUTTER = 64;
 const SLIDE_MS = 160;
+/** 화면이 한 번 바뀌는 사이에 이만큼 움직였으면 이어서 연주한 것이 아니라 다른 곳으로 옮긴 것입니다. */
+const JUMP_SEC = 0.5;
 /** 막대를 옮기는 애니메이션의 길이. 1ms가 1px이고, 어떤 악보보다 깁니다. */
 const TRACK = 1_000_000;
 /** 옆으로 긴 악보에서 한 화면에 이만큼도 안 들어가면 거의 마디마다 넘어가므로 넘김은 예고하지 않습니다. */
@@ -29,13 +31,20 @@ export type StageNotice = RefObject<string | null>;
 interface Props {
   view: ScoreView;
   grid: BeatGrid;
-  engine: BandEngine;
+  engine: Player;
   turnBeats: number;
   stage: StageSettings;
   noticeRef: StageNotice;
+  /** 화면에 맞춘 크기에 곱하는 배율 */
+  zoom?: number;
+  /** 더 키울 수 없는 크기가 되었거나 풀렸을 때 */
+  onLargest?: (largest: boolean) => void;
+  /** 악보 위에 겹쳐 악보와 함께 움직일 것 */
+  children?: (layout: Layout) => ReactNode;
 }
 
-export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: Props) {
+export function ScoreSheet(props: Props) {
+  const { view, grid, engine, turnBeats, stage, noticeRef, zoom = 1, onLargest, children } = props;
   const frame = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
@@ -47,12 +56,15 @@ export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: 
   const loopEnd = useRef<HTMLDivElement>(null);
   const first = useRef(0);
   const focused = useRef("");
+  const shownAt = useRef(0);
   /** 옆으로 긴 악보에서 화면을 넘기게 만든 마디 */
   const turnedFor = useRef<number | null>(null);
   const palette: Palette = stage.contrast ? "contrast" : "normal";
   const colors = PALETTES[palette];
-  const { layout, failed } = useLayout(paper, frame, view, palette);
+  const { layout, failed } = useLayout(paper, frame, view, palette, zoom);
 
+  const largest = layout?.largest ?? false;
+  useEffect(() => onLargest?.(largest), [onLargest, largest]);
   useEffect(() => {
     // 새로 그린 마디에는 흐림을 다시 입혀야 합니다.
     focused.current = "";
@@ -95,7 +107,9 @@ export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: 
     if (first.current !== before && ahead !== playing) turnedFor.current = ahead;
     // 연주할 마디가 아직 화면에 없었다면 미끄러지는 동안 잘려 보이므로 바로 넘깁니다.
     const visible = unit(playing) >= before && spans[unit(playing)].to - spans[before].from <= size;
-    const near = visible && Math.abs(first.current - before) <= (strip ? 8 : 1);
+    const jumped = Math.abs(position - shownAt.current) > JUMP_SEC;
+    shownAt.current = position;
+    const near = visible && !jumped && Math.abs(first.current - before) <= (strip ? 8 : 1);
     const start = strip && first.current === 0 ? 0 : spans[first.current].from;
     if (first.current !== before) page.current.style.transitionDuration = near ? `${SLIDE_MS}ms` : "0ms";
     page.current.style.transform = strip ? `translateX(${-start}px)` : `translateY(${-start}px)`;
@@ -207,7 +221,7 @@ export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: 
             {layout?.sections.map(({ key, x, y, text }) => (
               <span
                 key={key}
-                className="absolute rounded bg-solo px-2 text-base leading-6 font-extrabold text-stage"
+                className="absolute rounded bg-solo px-2 whitespace-nowrap text-base leading-6 font-extrabold text-stage"
                 style={{ left: x, top: y }}
               >
                 {text}
@@ -234,6 +248,7 @@ export function ScoreSheet({ view, grid, engine, turnBeats, stage, noticeRef }: 
             <LoopMark ref={loopStart} name="A" />
             <LoopMark ref={loopEnd} name="B" />
           </div>
+          {layout && children?.(layout)}
         </div>
         {layout && gutter > 0 && (
           <div className="absolute inset-y-0 left-0" style={{ width: gutter, background: colors.stage }}>
@@ -293,11 +308,12 @@ function useLayout(
   frame: RefObject<HTMLDivElement | null>,
   view: ScoreView,
   palette: Palette,
+  zoom: number,
 ) {
   const [layout, setLayout] = useState<Layout | null>(null);
   const [failed, setFailed] = useState(false);
   const sheet = useRef<Sheet | null>(null);
-  const latest = useRef({ view, palette });
+  const latest = useRef({ view, palette, zoom });
 
   useEffect(() => {
     let closed = false;
@@ -305,7 +321,8 @@ function useLayout(
       .then((module) => {
         if (closed || !paper.current || !frame.current) return;
         sheet.current = new Sheet(module, paper.current, frame.current, setLayout, () => setFailed(true));
-        sheet.current.show(latest.current.view, latest.current.palette);
+        const { view, palette, zoom } = latest.current;
+        sheet.current.show(view, palette, zoom);
       })
       .catch(() => setFailed(true));
     return () => {
@@ -316,9 +333,9 @@ function useLayout(
   }, [paper, frame]);
 
   useEffect(() => {
-    latest.current = { view, palette };
-    sheet.current?.show(view, palette);
-  }, [view, palette]);
+    latest.current = { view, palette, zoom };
+    sheet.current?.show(view, palette, zoom);
+  }, [view, palette, zoom]);
 
   return { layout, failed };
 }

@@ -24,11 +24,14 @@ interface Props {
   onClick: (on: boolean) => void;
   output: OutputMode;
   onOutput: (mode: OutputMode) => void;
+  /** 합주 창이 열려 있는지 */
+  staging: boolean;
+  onStaging: (open: boolean) => void;
 }
 
 export function LiveBar(props: Props) {
   const { session, state, onOpenList, view, onView, mixerOpen, onMixer } = props;
-  const { click, onClick, output, onOutput } = props;
+  const { click, onClick, output, onOutput, staging, onStaging } = props;
   const { keyTarget, project, guide } = state;
   const changing = keyTarget !== project.edits.transpose;
   return (
@@ -43,14 +46,15 @@ export function LiveBar(props: Props) {
         <Button on={mixerOpen} onClick={() => onMixer(!mixerOpen)}>
           믹서
         </Button>
+        <Button on={staging} onClick={() => onStaging(!staging)}>
+          합주
+        </Button>
       </div>
       <Stepper
         label="키"
         width="w-10"
         value={
-          <span className={changing ? "text-solo" : ""}>
-            {keyTarget > 0 ? `+${keyTarget}` : keyTarget}
-          </span>
+          <span className={changing ? "text-solo" : ""}>{keyTarget > 0 ? `+${keyTarget}` : keyTarget}</span>
         }
         down={{
           label: "반음 내리기",
