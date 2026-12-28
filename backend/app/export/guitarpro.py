@@ -12,7 +12,7 @@ from ..schema import STEM_NAMES, MusicalKey, Performance, PerformedNote, StemId
 from ..timeline import Timeline
 from ..transcription.fretboard import BASS, GUITAR
 from .layout import Bar, Span, Symbol, write_bars
-from .spelling import key_fifths
+from .spelling import key_fifths, unplayable_text
 
 SUPPORTED: tuple[StemId, ...] = ("guitar", "bass", "drums")
 
@@ -56,9 +56,10 @@ def _add_headers(song: gp.Song, timeline: Timeline, span: Span) -> None:
     start = gp.Duration.quarterTime
     for number in range(1, span.count + 1):
         header = gp.MeasureHeader(number=number, start=start, keySignature=song.key)
+        signature = timeline.signature(span.first + number - 1)
         header.timeSignature = gp.TimeSignature(
-            numerator=timeline.signature.numerator,
-            denominator=gp.Duration(value=timeline.signature.denominator),
+            numerator=signature.numerator,
+            denominator=gp.Duration(value=signature.denominator),
         )
         song.addMeasureHeader(header)
         start = header.end
@@ -88,7 +89,7 @@ def _track(
         performance.notes, timeline, span, one_voice=stem_id == "bass", percussive=drums
     )
     for measure, bar in zip(track.measures, bars, strict=True):
-        _fill(measure.voices[0], bar, leads_to, drums)
+        _fill(measure.voices[0], bar, leads_to, drums, song.key.value[0])
     return track
 
 
@@ -103,13 +104,16 @@ def _next_links(notes: list[PerformedNote]) -> dict[int, str]:
     return links
 
 
-def _fill(voice: gp.Voice, bar: Bar, leads_to: dict[int, str], drums: bool) -> None:
+def _fill(voice: gp.Voice, bar: Bar, leads_to: dict[int, str], drums: bool, fifths: int) -> None:
     for symbol in bar:
         beat = gp.Beat(voice, status=gp.BeatStatus.normal, duration=_duration(symbol))
-        if not symbol.notes:
+        notes = symbol.notes if drums else [note for note in symbol.notes if note.fret is not None]
+        if not notes:
             beat.status = gp.BeatStatus.rest
+        if not drums and not symbol.from_previous:
+            beat.text = unplayable_text(symbol.notes, fifths)
         # 드럼은 줄이 의미가 없지만 한 줄에 한 음만 적을 수 있어 차례로 나눕니다.
-        for line, note in enumerate(symbol.notes[:_DRUM_LINES], start=1):
+        for line, note in enumerate(notes[:_DRUM_LINES], start=1):
             beat.notes.append(_note(beat, note, symbol, line, leads_to, drums))
         voice.beats.append(beat)
 
@@ -190,9 +194,11 @@ def _mark_tempo(song: gp.Song, timeline: Timeline, span: Span) -> None:
     """마디마다 원곡의 빠르기를 적습니다. 정수만 쓸 수 있어 바뀔 때만 적습니다."""
     previous = None
     for index, measure in enumerate(song.tracks[0].measures):
-        start = float((span.first + index) * timeline.bar)
-        seconds = timeline.time_at(start + float(timeline.bar)) - timeline.time_at(start)
-        tempo = min(999, max(1, round(60 * float(timeline.bar) / seconds)))
+        bar = span.first + index
+        seconds = timeline.time_at(timeline.bar_start(bar + 1)) - timeline.time_at(
+            timeline.bar_start(bar)
+        )
+        tempo = min(999, max(1, round(60 * float(timeline.bar_length(bar)) / seconds)))
         if previous is None:
             song.tempo = tempo
         elif abs(tempo - previous) > 1:

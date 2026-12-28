@@ -39,7 +39,9 @@ def export_all(
     """곡 폴더에 미디와 악보를 만들고 목록을 돌려줍니다. 만들지 못한 파일은 이유를 적습니다."""
     if project.analysis is None:
         raise ValueError("분석이 끝나지 않은 곡입니다.")
-    timeline = Timeline(project.beats, project.analysis.time_signature, project.analysis.bpm)
+    timeline = Timeline(
+        project.beats, project.meters or project.analysis.time_signature, project.analysis.bpm
+    )
     exporter = _Exporter(folder, project, project.analysis.key, timeline)
     on_progress(0.0, "미디 만드는 중")
     midi = exporter.midi()

@@ -7,7 +7,9 @@ import logging
 import os
 import re
 import shutil
+import threading
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -27,6 +29,8 @@ class ProjectNotFound(Exception):
 class ProjectStore:
     def __init__(self, projects_dir: Path) -> None:
         self.projects_dir = projects_dir
+        self._locks: dict[str, threading.RLock] = {}
+        self._locks_guard = threading.Lock()
         projects_dir.mkdir(parents=True, exist_ok=True)
 
     def new_id(self) -> str:
@@ -43,6 +47,19 @@ class ProjectStore:
 
     def save(self, project: Project) -> None:
         save_project(self.folder(project.id), project)
+
+    def update(self, project_id: str, change: Callable[[Project], None]) -> Project:
+        """읽고 고쳐서 저장합니다.
+
+        작업 소식과 화면에서 고친 내용이 동시에 들어와도 서로 덮어쓰지 않게 곡마다 차례로 합니다.
+        """
+        with self._locks_guard:
+            lock = self._locks.setdefault(project_id, threading.RLock())
+        with lock:
+            project = self.load(project_id)
+            change(project)
+            self.save(project)
+            return project
 
     def remove(self, project_id: str) -> None:
         shutil.rmtree(self.folder(project_id), ignore_errors=True)

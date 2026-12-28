@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import itertools
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,24 +14,18 @@ from madmom.features.chords import CNNChordFeatureProcessor, CRFChordRecognition
 from madmom.features.downbeats import DBNDownBeatTrackingProcessor, RNNDownBeatProcessor
 from madmom.features.key import CNNKeyRecognitionProcessor, key_prediction_to_label
 
+from .harmony import NO_CHORD, prefers_flats
 from .schema import Analysis, Beat, Chord, MusicalKey, TempoPoint, TimeSignature
+from .tempo import average_bpm, build_tempo_map
 
 # madmom 모델이 학습된 샘플레이트
 _SAMPLE_RATE = 44_100
 _BEAT_FPS = 100
 # 한 마디 박 수 후보와 표기. 6박은 8분음표 6개짜리 박자로 봅니다.
 _METERS = {3: (3, 4), 4: (4, 4), 6: (6, 8)}
-# 마디 템포가 이 비율 안에서 흔들리면 같은 템포로 봅니다(박 위치 해상도가 10ms라 조금씩 흔들림).
-_TEMPO_TOLERANCE = 0.03
 
 _SHARP_TO_FLAT = {"C#": "Db", "D#": "Eb", "F#": "Gb", "G#": "Ab", "A#": "Bb"}
 _FLAT_TO_SHARP = {flat: sharp for sharp, flat in _SHARP_TO_FLAT.items()}
-_FLAT_KEYS = {
-    ("F", "major"), ("Bb", "major"), ("Eb", "major"), ("Ab", "major"), ("Db", "major"),
-    ("Gb", "major"), ("D", "minor"), ("G", "minor"), ("C", "minor"), ("F", "minor"),
-    ("Bb", "minor"), ("Eb", "minor"),
-}  # fmt: skip
-NO_CHORD = "N.C."
 
 
 class AnalysisFailed(Exception):
@@ -83,42 +76,6 @@ def _find_beats(signal: Signal) -> list[Beat]:
     ]
 
 
-def average_bpm(times: Sequence[float]) -> float:
-    """박 번호와 시각의 직선 기울기로 구해, 박 하나하나의 오차가 결과를 흔들지 않게 합니다."""
-    seconds_per_beat = np.polyfit(np.arange(len(times)), times, 1)[0]
-    return round(60.0 / float(seconds_per_beat), 1)
-
-
-def build_tempo_map(beats: Sequence[Beat]) -> list[TempoPoint]:
-    """마디별 템포를 재고, 비슷한 마디끼리 묶어 템포가 바뀌는 곳만 남깁니다."""
-    downbeats = [index for index, beat in enumerate(beats) if beat.position == 1]
-    if len(downbeats) < 2:
-        return [
-            TempoPoint(
-                time_sec=beats[0].time_sec, bpm=average_bpm([beat.time_sec for beat in beats])
-            )
-        ]
-
-    sections: list[tuple[int, int]] = []
-    for start, end in itertools.pairwise(downbeats):
-        bar_bpm = _span_bpm(beats, start, end)
-        if sections:
-            section_start, section_end = sections[-1]
-            section_bpm = _span_bpm(beats, section_start, section_end)
-            if abs(bar_bpm - section_bpm) <= section_bpm * _TEMPO_TOLERANCE:
-                sections[-1] = (section_start, end)
-                continue
-        sections.append((start, end))
-    return [
-        TempoPoint(time_sec=beats[start].time_sec, bpm=round(_span_bpm(beats, start, end), 1))
-        for start, end in sections
-    ]
-
-
-def _span_bpm(beats: Sequence[Beat], start: int, end: int) -> float:
-    return 60.0 * (end - start) / (beats[end].time_sec - beats[start].time_sec)
-
-
 def _find_key(signal: Signal) -> MusicalKey:
     prediction = np.atleast_2d(CNNKeyRecognitionProcessor()(signal))
     tonic, mode = key_prediction_to_label(prediction).split()
@@ -131,7 +88,7 @@ def _find_chords(signal: Signal, key: MusicalKey, beat_times: Sequence[float]) -
         (float(start), float(end), str(label))
         for start, end, label in CRFChordRecognitionProcessor()(features)
     ]
-    use_flats = (key.tonic, key.mode) in _FLAT_KEYS
+    use_flats = prefers_flats(key)
     return snap_chords(segments, beat_times, use_flats)
 
 

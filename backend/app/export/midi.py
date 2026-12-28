@@ -13,7 +13,7 @@ from pathlib import Path
 import mido
 import numpy as np
 
-from ..schema import STEM_NAMES, MusicalKey, Performance, PerformedNote, StemId
+from ..schema import STEM_NAMES, MusicalKey, Performance, PerformedNote, StemId, TimeSignature
 from ..timeline import Timeline
 
 TICKS_PER_QUARTER = 480
@@ -22,6 +22,8 @@ _SIXTEENTH = TICKS_PER_QUARTER // 4
 # 벤딩이 다른 줄의 음까지 끌어올리지 않게 기타는 줄마다 채널을 따로 씁니다.
 GUITAR_CHANNELS = range(6)
 CHANNELS: dict[StemId, int] = {"bass": 6, "piano": 7, "vocals": 8, "drums": 9, "other": 10}
+# 칠 수 있는 줄이 없는 기타 음도 소리는 나야 하므로 따로 둡니다.
+_UNPLACED_GUITAR = 11
 PROGRAMS: dict[StemId, int] = {"vocals": 53, "bass": 33, "guitar": 27, "piano": 0, "other": 48}
 
 BEND_RANGE = 12
@@ -52,7 +54,6 @@ class TempoGrid:
     """마디마다 빠르기를 맞춰 초를 틱으로 바꿉니다. 틱 0은 원곡의 0초입니다."""
 
     def __init__(self, timeline: Timeline, end: float) -> None:
-        bar = float(timeline.bar)
         self.pickup = 0
         downbeat = timeline.time_at(0)
         # 첫 마디보다 앞선 시간은 16분음표 단위의 못갖춘마디로 적습니다.
@@ -64,11 +65,13 @@ class TempoGrid:
         if self.pickup:
             times.append(downbeat)
             ticks.append(self.pickup * _SIXTEENTH)
-        quarter = bar
+        bar = 1
         while times[-1] < end or len(times) < 2:
+            quarter = timeline.bar_start(bar)
             times.append(timeline.time_at(quarter))
             ticks.append(self.pickup * _SIXTEENTH + round(quarter * TICKS_PER_QUARTER))
-            quarter += bar
+            bar += 1
+        self._bars = bar
         self._times, self._ticks = np.array(times), np.array(ticks)
 
     def tick(self, time: float) -> int:
@@ -76,13 +79,15 @@ class TempoGrid:
 
     def conductor_track(self, timeline: Timeline, key: MusicalKey | None) -> mido.MidiTrack:
         events = _Events()
-        signature = timeline.signature
-        if self.pickup:
-            bar = round(timeline.bar * 4)
-            if self.pickup % bar:
-                events.add(0, 0, _time_signature(*_shorten(self.pickup % bar, 16)))
-        first_bar = (self.pickup % round(timeline.bar * 4)) * _SIXTEENTH
-        events.add(first_bar, 0, _time_signature(signature.numerator, signature.denominator))
+        whole = round(timeline.bar_length(-1) * 4)
+        if self.pickup % whole:
+            events.add(0, 0, _time_signature(_shorten(self.pickup % whole, 16)))
+        first = timeline.signature(0)
+        events.add(self.pickup % whole * _SIXTEENTH, 0, _time_signature(first))
+        for bar in range(1, self._bars):
+            if timeline.signature(bar) != timeline.signature(bar - 1):
+                tick = self.pickup * _SIXTEENTH + round(timeline.bar_start(bar) * TICKS_PER_QUARTER)
+                events.add(tick, 0, _time_signature(timeline.signature(bar)))
         if key is not None:
             name = key.tonic + ("m" if key.mode == "minor" else "")
             events.add(0, 0, mido.MetaMessage("key_signature", key=_midi_key(name)))
@@ -107,7 +112,7 @@ def write_midi(
     file = mido.MidiFile(type=1, ticks_per_beat=TICKS_PER_QUARTER, charset="utf-8")
     file.tracks.append(grid.conductor_track(timeline, key))
     for performance in performances:
-        file.tracks.append(_instrument_track(performance, grid))
+        file.tracks.append(instrument_track(performance, grid))
     path.parent.mkdir(parents=True, exist_ok=True)
     file.save(str(path))
     return _count(file)
@@ -132,16 +137,28 @@ def _count(file: mido.MidiFile) -> dict[str, int | dict[int, int]]:
     }
 
 
-def _instrument_track(performance: Performance, grid: TempoGrid) -> mido.MidiTrack:
+class SampleGrid:
+    """틱 하나를 소리 표본 하나로 봅니다. 소리를 만들 때 써서 시각을 반올림하지 않습니다."""
+
+    def __init__(self, rate: int) -> None:
+        self._rate = rate
+
+    def tick(self, time: float) -> int:
+        return round(time * self._rate)
+
+
+def instrument_track(performance: Performance, grid: TempoGrid | SampleGrid) -> mido.MidiTrack:
     stem_id = performance.stem_id
     events = _Events()
     setup: list[mido.Message] = []
     if stem_id == "guitar":
-        for channel in GUITAR_CHANNELS:
+        unplaced = [note for note in performance.notes if note.string is None]
+        for channel in (*GUITAR_CHANNELS, *([_UNPLACED_GUITAR] if unplaced else [])):
             setup += _bend_range(channel)
             setup.append(mido.Message("program_change", channel=channel, program=PROGRAMS[stem_id]))
         for string in GUITAR_CHANNELS:
             _add_string(events, [note for note in performance.notes if note.string == string], grid)
+        _add_notes(events, unplaced, _UNPLACED_GUITAR, grid)
     else:
         channel = CHANNELS[stem_id]
         if stem_id != "drums":
@@ -165,7 +182,9 @@ def _bend_range(channel: int) -> list[mido.Message]:
     ]
 
 
-def _add_notes(events: _Events, notes: list[PerformedNote], channel: int, grid: TempoGrid) -> None:
+def _add_notes(
+    events: _Events, notes: list[PerformedNote], channel: int, grid: TempoGrid | SampleGrid
+) -> None:
     following: dict[int, float] = {}
     for note in sorted(notes, key=lambda item: item.start_sec, reverse=True):
         # 같은 건반을 다시 치기 전에 앞 음을 끝내야 새 음이 잘리지 않습니다.
@@ -181,7 +200,7 @@ def _add_note(
     velocity: int,
     start: float,
     end: float,
-    grid: TempoGrid,
+    grid: TempoGrid | SampleGrid,
 ) -> None:
     first = grid.tick(start)
     last = max(first + 1, grid.tick(end))
@@ -189,7 +208,7 @@ def _add_note(
     events.add(last, _OFF, mido.Message("note_off", channel=channel, note=pitch, velocity=0))
 
 
-def _add_string(events: _Events, notes: list[PerformedNote], grid: TempoGrid) -> None:
+def _add_string(events: _Events, notes: list[PerformedNote], grid: TempoGrid | SampleGrid) -> None:
     """한 줄의 음을 채널 하나에 적습니다. 슬라이드로 이은 음은 다시 튕기지 않고 음높이만 옮깁니다."""
     notes = sorted(notes, key=lambda note: note.start_sec)
     wheel = 0
@@ -240,14 +259,16 @@ def _wheel_value(semitones: float) -> int:
     return int(np.clip(round(semitones / BEND_RANGE * 8192), -8192, 8191))
 
 
-def _time_signature(numerator: int, denominator: int) -> mido.MetaMessage:
-    return mido.MetaMessage("time_signature", numerator=numerator, denominator=denominator)
+def _time_signature(sign: TimeSignature) -> mido.MetaMessage:
+    return mido.MetaMessage(
+        "time_signature", numerator=sign.numerator, denominator=sign.denominator
+    )
 
 
-def _shorten(numerator: int, denominator: int) -> tuple[int, int]:
+def _shorten(numerator: int, denominator: int) -> TimeSignature:
     while numerator % 2 == 0 and denominator > 4:
         numerator, denominator = numerator // 2, denominator // 2
-    return numerator, denominator
+    return TimeSignature(numerator=numerator, denominator=denominator)
 
 
 def _midi_key(name: str) -> str:
