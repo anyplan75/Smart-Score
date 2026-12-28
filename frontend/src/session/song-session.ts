@@ -16,6 +16,7 @@ import type { Edits, Project, StemId } from "@/서버연결/types";
 // 키 버튼을 이어서 누르는 동안에는 기다렸다가 마지막 키만 준비합니다.
 const KEY_WAIT_MS = 350;
 const HISTORY_LIMIT = 100;
+const UNDO_KEY_WAIT_MS = 1000;
 
 export interface SessionState {
   project: Project;
@@ -183,6 +184,9 @@ export class SongSession {
       try {
         await this.changeKey(project);
       } catch (reason) {
+        // 새로고침하거나 다른 곡을 열어 멈춘 것이면 바꾼 키를 그대로 둡니다. 새로고침은 잠시 기다려 봐야 구별됩니다.
+        await new Promise((resolve) => setTimeout(resolve, UNDO_KEY_WAIT_MS));
+        if (this.abort.signal.aborted) throw reason;
         await saveEdits(id, { ...current, revision: project.edits.revision }).then((restored) =>
           this.show(restored),
         );
