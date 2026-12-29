@@ -7,7 +7,7 @@ cd "$ROOT"
 BUNDLE_ID="com.anyplan75.scoreforge.mac"
 PROFILE="$ROOT/build/mas/ScoreForge_Mac_App_Store.provisionprofile"
 VERSION="1.0"
-BUILD_VERSION="${MAS_BUILD_VERSION:-1}"
+BUILD_VERSION="${MAS_BUILD_VERSION:-2}"
 
 KEY_DIR="${HOME}/.appstoreconnect/private_keys"
 META_FILE="$(find "$KEY_DIR" -maxdepth 1 -name '*.txt' -print -quit)"

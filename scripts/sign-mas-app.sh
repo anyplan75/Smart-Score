@@ -17,7 +17,9 @@ if [[ ! -f "$PROFILE" ]]; then
   exit 1
 fi
 
+BUILD_VERSION="${MAS_BUILD_VERSION:-2}"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.0' "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_VERSION}" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Delete :ElectronTeamID' "$APP/Contents/Info.plist" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c 'Add :ElectronTeamID string ZJYZ656BL8' "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Delete :ITSAppUsesNonExemptEncryption' "$APP/Contents/Info.plist" 2>/dev/null || true
