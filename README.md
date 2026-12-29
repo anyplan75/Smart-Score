@@ -257,6 +257,17 @@ zsh scripts/ios-testflight-upload.sh
 
 비밀 열쇠 값은 이 문서와 스크립트 화면에 나오지 않습니다.
 
+## 맥 TestFlight
+
+App Store Connect에 번들 ID `com.anyplan75.scoreforge.mac` 앱이 있어야 합니다. 맥 앱 이름은 ScoreForge Mac입니다. 기존 dmg 설치와는 별개입니다.
+
+```bash
+cd ~/Dev/"Smart Score"
+zsh scripts/mac-testflight-upload.sh
+```
+
+비밀 열쇠 값은 이 문서와 스크립트 화면에 나오지 않습니다.
+
 ## 자동 검사
 
 ```bash

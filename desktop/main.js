@@ -149,6 +149,12 @@ async function start() {
   const logDir = app.getPath("userData");
   fs.mkdirSync(logDir, { recursive: true });
   const log = fs.openSync(path.join(logDir, "server.log"), "a");
+  // 샌드박스 안에서도 쓸 수 있게 곡과 모델은 앱 사용자 폴더에 둡니다.
+  const dataDir = path.join(logDir, "data");
+  const modelDir = path.join(logDir, "models");
+  const secretDir = path.join(logDir, "비밀파일");
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.mkdirSync(modelDir, { recursive: true });
 
   backend = spawn(binary, [], {
     detached: process.platform !== "win32",
@@ -162,6 +168,9 @@ async function start() {
       SCOREFORGE_WEB_URL: origin,
       SCOREFORGE_WEB_DIR: pages,
       SCOREFORGE_SMARTCUE_OSC_PORT: String(oscPort),
+      SCOREFORGE_DATA_DIR: dataDir,
+      SCOREFORGE_MODEL_DIR: modelDir,
+      SCOREFORGE_SECRET_DIR: secretDir,
     },
   });
   backend.on("exit", (code) => {
