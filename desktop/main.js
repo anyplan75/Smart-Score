@@ -11,6 +11,7 @@ const path = require("path");
 
 let backend = null;
 let stopping = false;
+let showingFailure = false;
 
 function resourcesDir() {
   if (app.isPackaged) return process.resourcesPath;
@@ -119,17 +120,75 @@ function stopBackend() {
   backend = null;
 }
 
+function rendererGoneText(details) {
+  const reason = details && details.reason ? details.reason : "";
+  const names = {
+    crashed: "화면이 꺼졌습니다.",
+    killed: "화면이 종료되었습니다.",
+    oom: "화면이 메모리 부족으로 꺼졌습니다.",
+    "launch-failed": "화면을 시작하지 못했습니다.",
+    "integrity-failure": "화면 파일이 올바르지 않습니다.",
+  };
+  return names[reason] || "화면 프로세스가 종료되었습니다.";
+}
+
+function openWindow(options) {
+  const window = new BrowserWindow({
+    backgroundColor: "#0b0d10",
+    autoHideMenuBar: true,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    ...options,
+  });
+  window.webContents.on("render-process-gone", (_event, details) => {
+    showFailure(window, rendererGoneText(details));
+  });
+  window.webContents.on("did-fail-load", (_event, code, description, _url, isMainFrame) => {
+    // 화면을 바꾸는 중의 취소는 실패로 보지 않습니다.
+    if (!isMainFrame || code === -3 || showingFailure) return;
+    showFailure(window, `첫 화면을 열지 못했습니다. (${description || code})`);
+  });
+  return window;
+}
+
+async function showFailure(window, message) {
+  if (showingFailure) return;
+  showingFailure = true;
+  stopBackend();
+  const text = message || "첫 화면을 열지 못했습니다.";
+  if (!window || window.isDestroyed()) {
+    dialog.showErrorBox("ScoreForge AI", text);
+    return;
+  }
+  window.setTitle("ScoreForge AI");
+  try {
+    await window.loadFile(path.join(__dirname, "fail.html"), { query: { reason: text } });
+  } catch {
+    dialog.showErrorBox("ScoreForge AI", text);
+  }
+}
+
 async function start() {
   const binary = backendBinary();
   const pages = webDir();
+  const loading = openWindow({
+    width: 520,
+    height: 240,
+  });
+
   if (!fs.existsSync(binary)) {
-    dialog.showErrorBox("ScoreForge AI", "분석 서버 파일을 찾지 못했습니다. 앱을 다시 설치해 주세요.");
-    app.quit();
+    await showFailure(loading, "분석 서버 파일을 찾지 못했습니다. 앱을 다시 설치해 주세요.");
     return;
   }
   if (!fs.existsSync(path.join(pages, "index.html"))) {
-    dialog.showErrorBox("ScoreForge AI", "화면 파일을 찾지 못했습니다. 앱을 다시 설치해 주세요.");
-    app.quit();
+    await showFailure(loading, "화면 파일을 찾지 못했습니다. 앱을 다시 설치해 주세요.");
+    return;
+  }
+
+  try {
+    await loading.loadFile(path.join(__dirname, "loading.html"));
+  } catch (error) {
+    const detail = error && error.code ? error.code : "준비 화면";
+    await showFailure(loading, `준비 화면을 열지 못했습니다. (${detail})`);
     return;
   }
 
@@ -137,14 +196,6 @@ async function start() {
   const stagePort = await freePort("0.0.0.0");
   const oscPort = await smartcuePort();
   const origin = `http://127.0.0.1:${port}`;
-  const loading = new BrowserWindow({
-    width: 520,
-    height: 240,
-    backgroundColor: "#0b0d10",
-    autoHideMenuBar: true,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
-  });
-  await loading.loadFile(path.join(__dirname, "loading.html"));
 
   const logDir = app.getPath("userData");
   fs.mkdirSync(logDir, { recursive: true });
@@ -175,37 +226,44 @@ async function start() {
   });
   backend.on("exit", (code) => {
     if (stopping) return;
-    dialog.showErrorBox("ScoreForge AI", `분석 서버가 꺼졌습니다. (${code ?? "알 수 없음"})`);
-    app.quit();
+    const window = BrowserWindow.getAllWindows().find((item) => !item.isDestroyed()) || loading;
+    showFailure(window, `분석 서버가 꺼졌습니다. (${code ?? "알 수 없음"})`);
   });
 
   try {
     await waitForServer(port);
   } catch {
-    stopBackend();
-    loading.close();
-    dialog.showErrorBox("ScoreForge AI", "분석 서버를 켜지 못했습니다. 앱을 다시 열어 주세요.");
-    app.quit();
+    await showFailure(loading, "분석 서버를 켜지 못했습니다. 앱을 다시 열어 주세요.");
     return;
   }
 
-  const window = new BrowserWindow({
+  const window = openWindow({
     width: 1440,
     height: 920,
     minWidth: 1100,
     minHeight: 700,
-    backgroundColor: "#0b0d10",
-    autoHideMenuBar: true,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   window.on("closed", () => {
     stopBackend();
   });
-  await window.loadURL(origin);
-  loading.close();
+  try {
+    await window.loadURL(origin);
+  } catch (error) {
+    const detail = error && (error.code || error.errno) ? error.code || error.errno : "주소 열기 실패";
+    await showFailure(window, `첫 화면을 열지 못했습니다. (${detail})`);
+    if (!loading.isDestroyed()) loading.close();
+    return;
+  }
+  if (!loading.isDestroyed()) loading.close();
 }
 
-app.whenReady().then(start);
+app.whenReady().then(() =>
+  start().catch(async (error) => {
+    const detail = error && error.message ? error.message : "알 수 없음";
+    const window = BrowserWindow.getAllWindows().find((item) => !item.isDestroyed());
+    await showFailure(window, `앱을 준비하지 못했습니다. (${detail})`);
+  }),
+);
 
 app.on("window-all-closed", () => {
   stopBackend();

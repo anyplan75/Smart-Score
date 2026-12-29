@@ -17,7 +17,7 @@ if [[ ! -f "$PROFILE" ]]; then
   exit 1
 fi
 
-BUILD_VERSION="${MAS_BUILD_VERSION:-2}"
+BUILD_VERSION="${MAS_BUILD_VERSION:-3}"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.0' "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_VERSION}" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Delete :ElectronTeamID' "$APP/Contents/Info.plist" 2>/dev/null || true
@@ -36,21 +36,15 @@ from pathlib import Path
 app = Path(sys.argv[1])
 identity = sys.argv[2]
 entitlements = sys.argv[3]
-backend = app / "Contents" / "Resources" / "backend"
-
 def is_macho(path: Path) -> bool:
     try:
-        out = subprocess.check_output(["file", "-b", str(path)], text=True, stderr=subprocess.DEVNULL)
+        out = subprocess.check_output(["file", "-b", str(path)], stderr=subprocess.DEVNULL).decode("utf-8", "replace")
     except subprocess.CalledProcessError:
         return False
     return "Mach-O" in out
 
 files = []
 for dirpath, dirnames, filenames in os.walk(app):
-    # 분석 서버는 이미 서명되어 있습니다.
-    if Path(dirpath) == backend or backend in Path(dirpath).parents:
-        dirnames[:] = []
-        continue
     for name in filenames:
         path = Path(dirpath) / name
         if path.is_symlink() or not path.is_file():
