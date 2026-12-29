@@ -7,7 +7,8 @@ cd "$ROOT"
 BUNDLE_ID="com.anyplan75.scoreforge.mac"
 PROFILE="$ROOT/build/mas/ScoreForge_Mac_App_Store.provisionprofile"
 VERSION="1.0"
-BUILD_VERSION="${MAS_BUILD_VERSION:-3}"
+BUILD_VERSION="${MAS_BUILD_VERSION:-4}"
+IDENTITY="3rd Party Mac Developer Application: JUN CHO (ZJYZ656BL8)"
 
 KEY_DIR="${HOME}/.appstoreconnect/private_keys"
 META_FILE="$(find "$KEY_DIR" -maxdepth 1 -name '*.txt' -print -quit)"
@@ -47,6 +48,10 @@ if [[ ! -f "$ROOT/frontend/out/index.html" ]]; then
   echo "화면 빌드가 없습니다." >&2
   exit 1
 fi
+if [[ ! -f "$ROOT/desktop/fail.html" ]]; then
+  echo "실패 이유 화면 파일이 없습니다." >&2
+  exit 1
+fi
 
 redact_log() {
   python3 -c 'import sys,re
@@ -62,6 +67,8 @@ sys.stdout.write(text)'
 }
 
 echo "== 맥 App Store 묶음 =="
+# 예전 설치 묶음을 다시 올리지 않습니다.
+rm -f "$ROOT/release/"*.pkg(N) "$ROOT/release/mas-arm64/"*.pkg(N)
 cd "$ROOT/desktop"
 set +e
 npx electron-builder --mac mas --arm64 --publish never \
@@ -69,27 +76,25 @@ npx electron-builder --mac mas --arm64 --publish never \
   -c.productName="ScoreForge Mac" \
   -c.extraMetadata.version="$VERSION" \
   -c.buildVersion="$BUILD_VERSION" \
-  -c.mac.identity="JUN CHO (ZJYZ656BL8)" \
-  -c.mas.identity="JUN CHO (ZJYZ656BL8)" \
+  -c.mac.identity="$IDENTITY" \
+  -c.mas.identity="$IDENTITY" \
   -c.mas.provisioningProfile="$PROFILE" \
   2>&1 | redact_log
 builder_status=${pipestatus[1]}
 set -e
 
 APP="$ROOT/release/mas-arm64/ScoreForge Mac.app"
-PKG="$(find "$ROOT/release" -maxdepth 1 -name '*.pkg' -print -quit)"
-if [[ -z "$PKG" ]]; then
-  if [[ ! -d "$APP" ]]; then
-    echo "맥 앱 묶음을 만들지 못했습니다. (${builder_status})" >&2
-    exit 1
-  fi
-  echo "== 맥 앱 서명과 설치 묶음 =="
-  zsh "$ROOT/scripts/sign-mas-app.sh" "$APP"
-  PKG="$ROOT/release/ScoreForge_Mac_${VERSION}_${BUILD_VERSION}.pkg"
-  productbuild --component "$APP" /Applications \
-    --sign "3rd Party Mac Developer Installer: JUN CHO (ZJYZ656BL8)" \
-    "$PKG"
+if [[ ! -d "$APP" ]]; then
+  echo "맥 앱 묶음을 만들지 못했습니다. (${builder_status})" >&2
+  exit 1
 fi
+
+echo "== 맥 앱 서명과 설치 묶음 =="
+MAS_BUILD_VERSION="$BUILD_VERSION" zsh "$ROOT/scripts/sign-mas-app.sh" "$APP"
+PKG="$ROOT/release/ScoreForge_Mac_${VERSION}_${BUILD_VERSION}.pkg"
+productbuild --component "$APP" /Applications \
+  --sign "3rd Party Mac Developer Installer: JUN CHO (ZJYZ656BL8)" \
+  "$PKG"
 
 echo "== TestFlight 업로드 =="
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"

@@ -266,7 +266,7 @@ cd ~/Dev/"Smart Score"
 zsh scripts/mac-testflight-upload.sh
 ```
 
-비밀 열쇠 값은 이 문서와 스크립트 화면에 나오지 않습니다.
+비밀 열쇠 값은 이 문서와 스크립트 화면에 나오지 않습니다. 업로드 스크립트는 앱 안의 실행 파일과 Electron 리소스를 프로파일 인증서로 다시 서명한 뒤 올립니다. 빌드 번호는 `MAS_BUILD_VERSION`으로 바꿉니다.
 
 ## 자동 검사
 
