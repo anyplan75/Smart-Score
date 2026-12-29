@@ -46,7 +46,7 @@
     "afterPack": "sign-mas-backend.js",
     "mas": {
       "category": "public.app-category.music",
-      "identity": "3rd Party Mac Developer Application: JUN CHO (ZJYZ656BL8)",
+      "identity": "JUN CHO (ZJYZ656BL8)",
       "provisioningProfile": "../build/mas/ScoreForge_Mac_App_Store.provisionprofile",
       "entitlements": "entitlements/mas.plist",
       "entitlementsInherit": "entitlements/mas.inherit.plist",

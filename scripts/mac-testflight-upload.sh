@@ -8,7 +8,8 @@ BUNDLE_ID="com.anyplan75.scoreforge.mac"
 PROFILE="$ROOT/build/mas/ScoreForge_Mac_App_Store.provisionprofile"
 VERSION="1.0"
 BUILD_VERSION="${MAS_BUILD_VERSION:-4}"
-IDENTITY="3rd Party Mac Developer Application: JUN CHO (ZJYZ656BL8)"
+# electron-builder는 인증서 이름 앞의 종류 문구를 받지 않습니다. 최종 서명은 sign-mas-app.sh가 합니다.
+IDENTITY="JUN CHO (ZJYZ656BL8)"
 
 KEY_DIR="${HOME}/.appstoreconnect/private_keys"
 META_FILE="$(find "$KEY_DIR" -maxdepth 1 -name '*.txt' -print -quit)"
@@ -87,6 +88,9 @@ APP="$ROOT/release/mas-arm64/ScoreForge Mac.app"
 if [[ ! -d "$APP" ]]; then
   echo "맥 앱 묶음을 만들지 못했습니다. (${builder_status})" >&2
   exit 1
+fi
+if [[ "$builder_status" -ne 0 ]]; then
+  echo "electron-builder가 끝났지만 앱 묶음은 있습니다. 프로파일 인증서로 다시 서명합니다. (${builder_status})"
 fi
 
 echo "== 맥 앱 서명과 설치 묶음 =="
