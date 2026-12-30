@@ -12,6 +12,9 @@ const path = require("path");
 let backend = null;
 let stopping = false;
 let showingFailure = false;
+// 첫 화면이 이 시간 안에 안 붙으면 실패로 봅니다.
+const PAGE_LOAD_MS = 8000;
+const PAGE_PROBE_MS = 2000;
 
 function resourcesDir() {
   if (app.isPackaged) return process.resourcesPath;
@@ -118,6 +121,156 @@ function stopBackend() {
     }
   }
   backend = null;
+}
+
+function pageAttached(window) {
+  if (!window || window.isDestroyed()) return false;
+  const url = window.webContents.getURL() || "";
+  const title = window.getTitle() || "";
+  return url.startsWith("http://127.0.0.1") && title !== "" && title !== "scoreforge-desktop";
+}
+
+function probeMainPage(origin, timeoutMs) {
+  return new Promise((resolve) => {
+    let parsed;
+    try {
+      parsed = new URL(origin);
+    } catch {
+      resolve({ stage: "연결", detail: "주소가 올바르지 않습니다." });
+      return;
+    }
+    const host = parsed.hostname;
+    const port = Number(parsed.port);
+    const socket = net.connect({ host, port });
+    let settled = false;
+    let connected = false;
+    let buf = "";
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      try {
+        socket.destroy();
+      } catch {
+        // 이미 닫힌 연결입니다.
+      }
+      resolve(result);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.on("connect", () => {
+      connected = true;
+      socket.write(`GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`);
+    });
+    socket.on("data", (chunk) => {
+      buf += chunk.toString("utf8");
+    });
+    socket.on("timeout", () => {
+      if (!connected) finish({ stage: "연결", detail: "시간 안에 연결되지 않았습니다." });
+      else if (!buf) finish({ stage: "서버 응답", detail: "시간 안에 답이 없습니다." });
+      else finish({ stage: "서버 응답", detail: "답이 끝나지 않았습니다." });
+    });
+    socket.on("error", (error) => {
+      finish({ stage: "연결", detail: error.code || "연결하지 못했습니다." });
+    });
+    socket.on("end", () => {
+      const status = /^HTTP\/1\.[01] (\d+)/.exec(buf);
+      const code = status ? status[1] : "";
+      if (code === "200" && buf.includes("ScoreForge AI")) {
+        finish({ stage: "문서 없음", detail: "서버는 첫 화면을 보냈습니다." });
+      } else if (buf) {
+        finish({ stage: "서버 응답", detail: code ? `상태 ${code}` : "첫 화면이 아닙니다." });
+      } else {
+        finish({ stage: connected ? "서버 응답" : "연결", detail: "빈 답입니다." });
+      }
+    });
+  });
+}
+
+function stallMessage(probe, extra) {
+  const heads = {
+    연결: "첫 화면에 연결하지 못했습니다.",
+    "서버 응답": "분석 서버가 첫 화면을 보내지 않았습니다.",
+    "문서 없음": "첫 화면 문서가 창에 붙지 않았습니다.",
+  };
+  const head = heads[probe.stage] || "첫 화면을 열지 못했습니다.";
+  const bits = [`멈춘 단계: ${probe.stage}`];
+  if (probe.detail) bits.push(probe.detail);
+  if (extra) bits.push(extra);
+  return `${head} (${bits.join(", ")})`;
+}
+
+async function loadMainPage(window, origin) {
+  let attached = false;
+  let aborted = 0;
+  const markAttached = () => {
+    attached = true;
+  };
+  const onFail = (_event, code, _description, _url, isMainFrame) => {
+    if (!isMainFrame || showingFailure) return;
+    if (code === -3) aborted += 1;
+  };
+  window.webContents.on("did-navigate", markAttached);
+  window.webContents.on("dom-ready", markAttached);
+  window.webContents.on("did-fail-load", onFail);
+
+  let timeoutId = null;
+  let abortTimer = null;
+  let settled = false;
+  const timeout = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      if (settled) return;
+      const error = new Error("시간 초과");
+      error.code = "LOAD_TIMEOUT";
+      reject(error);
+    }, PAGE_LOAD_MS);
+  });
+  const abortWatch = new Promise((_, reject) => {
+    abortTimer = setInterval(() => {
+      if (settled || showingFailure || attached || window.isDestroyed()) return;
+      if (aborted >= 2 && !window.webContents.isLoadingMainFrame()) {
+        const error = new Error("화면 열기가 취소되었습니다.");
+        error.code = "LOAD_ABORTED";
+        reject(error);
+      }
+    }, 200);
+  });
+
+  try {
+    await Promise.race([window.loadURL(origin), timeout, abortWatch]);
+    if (!attached && !pageAttached(window)) {
+      const error = new Error("문서 없음");
+      error.code = "NO_DOCUMENT";
+      throw error;
+    }
+  } catch (error) {
+    try {
+      if (!window.isDestroyed()) window.webContents.stop();
+    } catch {
+      // 이미 멈춘 화면입니다.
+    }
+    const probe = await probeMainPage(origin, PAGE_PROBE_MS);
+    const extra = [];
+    if (error && error.code === "LOAD_TIMEOUT") extra.push(`제한 시간 ${PAGE_LOAD_MS / 1000}초`);
+    if (aborted) extra.push(`화면 열기 취소 ${aborted}번`);
+    if (
+      error &&
+      error.code &&
+      error.code !== "LOAD_TIMEOUT" &&
+      error.code !== "LOAD_ABORTED" &&
+      error.code !== "NO_DOCUMENT"
+    ) {
+      extra.push(String(error.code));
+    }
+    throw new Error(stallMessage(probe, extra.join(", ")));
+  } finally {
+    settled = true;
+    if (timeoutId) clearTimeout(timeoutId);
+    if (abortTimer) clearInterval(abortTimer);
+    if (!window.isDestroyed()) {
+      window.webContents.removeListener("did-navigate", markAttached);
+      window.webContents.removeListener("dom-ready", markAttached);
+      window.webContents.removeListener("did-fail-load", onFail);
+    }
+  }
 }
 
 function rendererGoneText(details) {
@@ -247,10 +400,10 @@ async function start() {
     stopBackend();
   });
   try {
-    await window.loadURL(origin);
+    await loadMainPage(window, origin);
   } catch (error) {
-    const detail = error && (error.code || error.errno) ? error.code || error.errno : "주소 열기 실패";
-    await showFailure(window, `첫 화면을 열지 못했습니다. (${detail})`);
+    const detail = error && error.message ? error.message : "첫 화면을 열지 못했습니다.";
+    await showFailure(window, detail);
     if (!loading.isDestroyed()) loading.close();
     return;
   }
