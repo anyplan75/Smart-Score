@@ -7,7 +7,7 @@ cd "$ROOT"
 BUNDLE_ID="com.anyplan75.scoreforge.mac"
 PROFILE="$ROOT/build/mas/ScoreForge_Mac_App_Store.provisionprofile"
 VERSION="1.0"
-BUILD_VERSION="${MAS_BUILD_VERSION:-6}"
+BUILD_VERSION="${MAS_BUILD_VERSION:-7}"
 # electron-builder는 인증서 이름 앞의 종류 문구를 받지 않습니다. 최종 서명은 sign-mas-app.sh가 합니다.
 IDENTITY="JUN CHO (ZJYZ656BL8)"
 
