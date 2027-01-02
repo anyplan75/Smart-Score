@@ -35,6 +35,8 @@ EXE/
 *.ipa
 *.apk
 *.aab
+*.pkg
+*.provisionprofile
 
 # 로그와 시스템 파일
 *.log
