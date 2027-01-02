@@ -398,7 +398,7 @@ def create_app(
         try:
             await cue.configure(HubChoice.model_validate(choice))
         except ValidationError:
-            raise HTTPException(422, "허브 주소를 확인해 주세요. 예: 192.168.0.10:8080") from None
+            raise HTTPException(422, "허브 주소를 확인해 주세요. 예: 192.168.0.10:43600") from None
 
     @app.put("/api/projects/{project_id}/cue")
     async def save_cue(project_id: str, body: Annotated[dict[str, object], Body()]) -> Project:

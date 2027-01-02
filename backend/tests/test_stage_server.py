@@ -24,7 +24,7 @@ from websockets.sync.client import ClientConnection, connect
 from app.stage.certificate import prepare_certificates
 from app.stage.network import is_lan
 
-HOST_SOCKET = "ws://127.0.0.1:8710/ws/stage"
+HOST_SOCKET = "ws://127.0.0.1:43000/ws/stage"
 
 
 def free_port() -> int:

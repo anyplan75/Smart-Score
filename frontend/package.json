@@ -5,10 +5,10 @@
   "scripts": {
     "assets": "node scripts/copy-alphatab.mjs",
     "predev": "npm run assets",
-    "dev": "next dev -H 127.0.0.1 -p 3710",
+    "dev": "next dev -H 127.0.0.1 -p 43030",
     "prebuild": "npm run assets",
     "build": "next build",
-    "start": "next start -H 127.0.0.1 -p 3710",
+    "start": "next start -H 127.0.0.1 -p 43030",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --test \"src/**/*.test.ts\""

@@ -20,7 +20,7 @@ from app.smart_cue.messages import SongMap
 from app.stage import clock
 from app.stage.session import Loop, Transport
 
-HOST_SOCKET = "ws://127.0.0.1:8710/ws/stage"
+HOST_SOCKET = "ws://127.0.0.1:43000/ws/stage"
 # 시각을 맞출 때 남는 오차. 허브가 천분의 일 초 단위로 답하므로 그만큼은 생깁니다.
 CLOSE_MS = 4
 
@@ -279,7 +279,7 @@ def test_address_is_checked_and_remembered(tmp_path: Path, hub: CueHub) -> None:
             assert "허브 주소" in score.connect(address).json()["detail"], address
         assert not hub.heard
         score.connect("localhost", enabled=False)
-        score.until(address="localhost:8080")
+        score.until(address="localhost:43600")
         score.connect(hub.address)
         score.until(state="connected")
     with running(tmp_path):

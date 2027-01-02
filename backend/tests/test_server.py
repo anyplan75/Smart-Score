@@ -21,8 +21,8 @@ from app.main import create_app
 from app.schema import AudioSource, Project, ProjectSummary
 from app.storage import ProjectStore
 
-ORIGIN = "http://127.0.0.1:3710"
-SOCKET_URL = "ws://127.0.0.1:8710/ws/progress"
+ORIGIN = "http://127.0.0.1:43030"
+SOCKET_URL = "ws://127.0.0.1:43000/ws/progress"
 FAKE_WORKER = Path(__file__).with_name("fake_worker.py")
 FAKE_TRANSCRIBER = Path(__file__).with_name("fake_transcriber.py")
 
@@ -48,7 +48,7 @@ def running(
         return [sys.executable, str(FAKE_TRANSCRIBER), str(folder), scores, task]
 
     app = create_app(settings, command, transcribe, prepare_models=False)
-    with TestClient(app, base_url="http://127.0.0.1:8710") as client:
+    with TestClient(app, base_url="http://127.0.0.1:43000") as client:
         yield client
 
 

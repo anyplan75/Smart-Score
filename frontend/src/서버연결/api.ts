@@ -1,12 +1,12 @@
 // Copyright (c) 2026 anyplan75. All rights reserved.
 import type { Edits, Project, ScoreView, SongSummary, StemId, TuningName } from "./types";
 
-/** 설치 파일에서는 화면과 서버가 같은 주소를 씁니다. 개발에서는 8710번입니다. */
+/** 설치 파일에서는 화면과 서버가 같은 주소를 씁니다. 개발에서는 43000번입니다. */
 export function serverUrl(): string {
   if (process.env.NEXT_PUBLIC_SCOREFORGE_SAME_ORIGIN === "1" && typeof window !== "undefined") {
     return window.location.origin;
   }
-  return process.env.NEXT_PUBLIC_SCOREFORGE_API ?? "http://127.0.0.1:8710";
+  return process.env.NEXT_PUBLIC_SCOREFORGE_API ?? "http://127.0.0.1:43000";
 }
 const RECONNECT_MS = 2000;
 

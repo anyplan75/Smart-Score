@@ -20,7 +20,7 @@ Apple Silicon 맥에서는 `ScoreForge_AI.dmg`를 열고 **ScoreForge AI**를 �
 
 PDF 악보를 만들려면 MuseScore 4를 따로 설치합니다(`brew install --cask musescore`). 설치 파일에는 MuseScore가 들어 있지 않습니다. 없으면 PDF만 만들지 못하고, 화면에 설치 안내가 나옵니다.
 
-이 설치 파일은 Apple 서명이 없습니다. 처음 열 때 맥이 막으면, 아이콘을 오른쪽 클릭하고 **열기**를 누릅니다. 팀원 QR을 쓰려면 맥이 들어오는 연결을 물을 때 허용합니다. 9000번을 다른 프로그램이 쓰고 있으면 스마트큐 OSC는 빈 번호로 받습니다.
+이 설치 파일은 Apple 서명이 없습니다. 처음 열 때 맥이 막으면, 아이콘을 오른쪽 클릭하고 **열기**를 누릅니다. 팀원 QR을 쓰려면 맥이 들어오는 연결을 물을 때 허용합니다. 43010번을 다른 프로그램이 쓰고 있으면 스마트큐 OSC는 빈 번호로 받습니다.
 
 윈도우용 `ScoreForge_AI_Setup.exe`는 스크립트만 있고, 이 맥에서는 만들지 않았습니다.
 
@@ -69,7 +69,7 @@ cd ~/Dev/"Smart Score"/frontend
 npm start
 ```
 
-브라우저에서 http://127.0.0.1:3710 을 엽니다. 끌 때는 두 창에서 `Control + C`를 누릅니다.
+브라우저에서 http://127.0.0.1:43030 을 엽니다. 분석 서버는 43000번입니다. 끌 때는 두 창에서 `Control + C`를 누릅니다.
 
 ## 직접 확인하기
 
@@ -179,7 +179,7 @@ npm start
 ### 스마트 큐 연결 확인하기
 
 1. 스마트 큐를 켭니다. 다른 컴퓨터에 있으면 그 컴퓨터의 주소를 알아 둡니다.
-2. 맥에서 곡을 열고 **합주** → **허브**를 누릅니다. 주소(예: `192.168.0.10:8080`)를 적고 **연결**을 누릅니다. 합주 세션은 열지 않아도 됩니다.
+2. 맥에서 곡을 열고 **합주** → **허브**를 누릅니다. 주소(예: `192.168.0.10:43600`)를 적고 **연결**을 누릅니다. 합주 세션은 열지 않아도 됩니다.
 3. 아래쪽 글자를 봅니다.
    - **연결됨. 허브가 박자 전달을 지원하지 않습니다.**: 지금의 스마트 큐에서는 이렇게 나옵니다. 스마트 큐를 업데이트해야 다른 제품이 박자를 받습니다.
    - **연결됨. 박자 전달 중**: 다른 제품이 받을 수 있습니다.
@@ -195,11 +195,11 @@ npm start
 4. 맥에서 아래처럼 신호를 보냅니다. 리더와 팀원 화면이 같은 곡으로 바뀌어야 합니다.
 
 ```bash
-curl -X POST http://127.0.0.1:8710/api/smartcue/trigger -H 'content-type: application/json' -d '{"action":"next_song"}'
-curl -X POST http://127.0.0.1:8710/api/smartcue/trigger -H 'content-type: application/json' -d '{"action":"load_song","cue_id":"SONG_01"}'
+curl -X POST http://127.0.0.1:43000/api/smartcue/trigger -H 'content-type: application/json' -d '{"action":"next_song"}'
+curl -X POST http://127.0.0.1:43000/api/smartcue/trigger -H 'content-type: application/json' -d '{"action":"load_song","cue_id":"SONG_01"}'
 ```
 
-5. 위쪽 **스마트큐**를 누르면 받은 기록이 보입니다. OSC는 이 컴퓨터의 9000번으로 `/scoreforge/song/next`, `/scoreforge/cue/SONG_01`, `/scoreforge/section/Chorus`를 보냅니다.
+5. 위쪽 **스마트큐**를 누르면 받은 기록이 보입니다. OSC는 이 컴퓨터의 43010번으로 `/scoreforge/song/next`, `/scoreforge/cue/SONG_01`, `/scoreforge/section/Chorus`를 보냅니다.
 
 스마트 큐 제품은 이번 단계에서 고치지 않았습니다. 스마트 큐가 이 신호를 보내게 하는 일은 다음입니다.
 

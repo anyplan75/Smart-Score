@@ -53,7 +53,7 @@ def _device_env() -> str:
 class Settings:
     # 외부 접속을 막기 위해 기본 주소는 이 컴퓨터(127.0.0.1)입니다.
     host: str = field(default_factory=lambda: os.environ.get("SCOREFORGE_HOST", "127.0.0.1"))
-    port: int = field(default_factory=lambda: _int_env("SCOREFORGE_PORT", 8710))
+    port: int = field(default_factory=lambda: _int_env("SCOREFORGE_PORT", 43000))
     data_dir: Path = field(
         default_factory=lambda: Path(os.environ.get("SCOREFORGE_DATA_DIR", ROOT_DIR / "data"))
     )
@@ -71,23 +71,23 @@ class Settings:
             origin.strip()
             for origin in os.environ.get(
                 "SCOREFORGE_ALLOWED_ORIGINS",
-                "http://127.0.0.1:3710,http://localhost:3710",
+                "http://127.0.0.1:43030,http://localhost:43030",
             ).split(",")
             if origin.strip()
         )
     )
 
     # 합주 세션을 여는 동안에만 같은 네트워크에 여는 번호. HTTPS는 바로 다음 번호를 씁니다.
-    stage_port: int = field(default_factory=lambda: _int_env("SCOREFORGE_STAGE_PORT", 8720))
+    stage_port: int = field(default_factory=lambda: _int_env("SCOREFORGE_STAGE_PORT", 43020))
     # 비워 두면 공유기에서 받은 주소를 찾아 씁니다.
     stage_host: str = field(default_factory=lambda: os.environ.get("SCOREFORGE_STAGE_HOST", ""))
     # 스마트큐의 OSC 신호를 받는 번호. 0이면 받지 않습니다.
     smartcue_osc_port: int = field(
-        default_factory=lambda: _port_env("SCOREFORGE_SMARTCUE_OSC_PORT", 9000)
+        default_factory=lambda: _port_env("SCOREFORGE_SMARTCUE_OSC_PORT", 43010)
     )
     # 팀원에게 보여 줄 웹 화면을 가져오는 곳
     web_url: str = field(
-        default_factory=lambda: os.environ.get("SCOREFORGE_WEB_URL", "http://127.0.0.1:3710")
+        default_factory=lambda: os.environ.get("SCOREFORGE_WEB_URL", "http://127.0.0.1:43030")
     )
     secret_dir: Path = field(
         default_factory=lambda: Path(os.environ.get("SCOREFORGE_SECRET_DIR", ROOT_DIR / "비밀파일"))
