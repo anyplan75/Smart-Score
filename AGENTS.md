@@ -21,11 +21,12 @@
 
 설치와 켜는 순서, 손으로 확인하는 방법은 `README.md`에 있습니다.
 
-- 백엔드(`backend/`에서): 실행 `.venv/bin/python -m app`(8710), 검사 `.venv/bin/python -m pytest`, `.venv/bin/ruff check .`, `.venv/bin/ruff format .`
-- 프론트엔드(`frontend/`에서): 실행 `npm start`(3710, 먼저 `npm run build`), 개발 `npm run dev`, 검사 `npm test`, `npm run typecheck`, `npm run lint`
+- 백엔드(`backend/`에서): 실행 `.venv/bin/python -m app`(43000), 검사 `.venv/bin/python -m pytest`, `.venv/bin/ruff check .`, `.venv/bin/ruff format .`
+- 프론트엔드(`frontend/`에서): 실행 `npm start`(43030, 먼저 `npm run build`), 개발 `npm run dev`, 검사 `npm test`, `npm run typecheck`, `npm run lint`
 - 아이폰·아이패드 보기 앱: `ios/ScoreForgeViewer.xcodeproj`. 시뮬레이터 빌드는 Xcode에서 열고, TestFlight 업로드는 `scripts/ios-testflight-upload.sh`. 번들 ID는 `com.anyplan75.scoreforge`.
 - 맥 TestFlight: 번들 ID는 `com.anyplan75.scoreforge.mac`. 업로드는 `scripts/mac-testflight-upload.sh`. 기존 dmg 설치 파일 경로는 그대로 둡니다.
 - Next.js 코드를 고치기 전에 `frontend/AGENTS.md`를 읽습니다.
+- 포트는 Smart Score 대역(43000–43099)을 씁니다. 분석 서버 43000, OSC 43010, 팀원 서버 43020, 화면 43030. 박자 허브는 SmartQ 43600, 조명 OSC는 AI Lighting 43710입니다.
 - 두 서버는 이 컴퓨터(127.0.0.1)에서만 접속됩니다. 3000, 3100, 3456, 8000번은 다른 프로젝트가 쓰니 건드리지 않습니다.
 
 ## 꼭 지킬 것

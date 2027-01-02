@@ -103,7 +103,7 @@ def test_websocket_and_osc_are_received(tmp_path: Path) -> None:
                 }
             )
             with client.websocket_connect(
-                "ws://127.0.0.1:8710/ws/smartcue", headers={"origin": ORIGIN}
+                "ws://127.0.0.1:43000/ws/smartcue", headers={"origin": ORIGIN}
             ) as cue:
                 status = cue.receive_json()
                 assert status["type"] == "status" and status["osc_on"] is True

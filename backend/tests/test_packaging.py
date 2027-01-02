@@ -23,7 +23,7 @@ def test_설치_화면은_같은_서버에서_열린다(tmp_path: Path) -> None:
         web_dir=web,
     )
     with TestClient(
-        create_app(settings, prepare_models=False), base_url="http://127.0.0.1:8710"
+        create_app(settings, prepare_models=False), base_url="http://127.0.0.1:43000"
     ) as client:
         home = client.get("/")
         assert home.status_code == 200

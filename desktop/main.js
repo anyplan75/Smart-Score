@@ -73,7 +73,7 @@ function freeUdpPort() {
 }
 
 async function smartcuePort() {
-  if (await udpFree(9000)) return 9000;
+  if (await udpFree(43010)) return 43010;
   return freeUdpPort();
 }
 

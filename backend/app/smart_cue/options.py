@@ -11,7 +11,7 @@ from pydantic import Field, ValidationError, field_validator
 
 from ..schema import SchemaModel
 
-DEFAULT_PORT = 8080
+DEFAULT_PORT = 43600
 # 이름이나 IP 주소, 그리고 필요하면 포트
 _ADDRESS = r"^[A-Za-z0-9]([A-Za-z0-9.\-]{0,251}[A-Za-z0-9])?(:[0-9]{1,5})?$"
 
