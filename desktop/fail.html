@@ -2,7 +2,7 @@
 <html lang="ko">
   <head>
     <meta charset="utf-8" />
-    <title>ScoreForge AI</title>
+    <title>첫 화면을 열지 못했습니다.</title>
     <style>
       html, body { margin: 0; height: 100%; background: #0b0d10; color: #e8edf2; font-family: sans-serif; }
       main { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 32px; box-sizing: border-box; }
@@ -13,7 +13,11 @@
     <main><p id="reason">첫 화면을 열지 못했습니다.</p></main>
     <script>
       const reason = new URLSearchParams(location.search).get("reason");
-      if (reason) document.getElementById("reason").textContent = reason;
+      if (reason) {
+        document.getElementById("reason").textContent = reason;
+        const match = /멈춘 단계:\s*([^,)]+)/.exec(reason);
+        document.title = match ? "멈춘 단계: " + match[1].trim() : reason;
+      }
     </script>
   </body>
 </html>

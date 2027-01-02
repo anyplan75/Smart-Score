@@ -12,9 +12,11 @@ const path = require("path");
 let backend = null;
 let stopping = false;
 let showingFailure = false;
+let failureTitleText = "";
 // 첫 화면이 이 시간 안에 안 붙으면 실패로 봅니다.
 const PAGE_LOAD_MS = 8000;
 const PAGE_PROBE_MS = 2000;
+const FAIL_LOAD_MS = 2000;
 
 function resourcesDir() {
   if (app.isPackaged) return process.resourcesPath;
@@ -123,11 +125,23 @@ function stopBackend() {
   backend = null;
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function windowTitle(window) {
+  if (!window || window.isDestroyed()) return "";
+  const fromPage = window.webContents.getTitle() || "";
+  const fromWindow = window.getTitle() || "";
+  return fromPage || fromWindow;
+}
+
 function pageAttached(window) {
   if (!window || window.isDestroyed()) return false;
   const url = window.webContents.getURL() || "";
-  const title = window.getTitle() || "";
-  return url.startsWith("http://127.0.0.1") && title !== "" && title !== "scoreforge-desktop";
+  const title = windowTitle(window);
+  // 빈 문서, 기본 제목, 주소만 남은 제목은 첫 화면이 붙은 것으로 보지 않습니다.
+  return url.startsWith("http://127.0.0.1") && title.includes("ScoreForge AI");
 }
 
 function probeMainPage(origin, timeoutMs) {
@@ -185,11 +199,23 @@ function probeMainPage(origin, timeoutMs) {
   });
 }
 
+function probeMainPageLimited(origin, timeoutMs) {
+  // 단계 확인이 멈춰도 실패 화면은 나와야 합니다.
+  return Promise.race([
+    probeMainPage(origin, timeoutMs),
+    sleep(timeoutMs + 300).then(() => ({
+      stage: "확인 안 됨",
+      detail: "단계 확인이 끝나지 않았습니다.",
+    })),
+  ]);
+}
+
 function stallMessage(probe, extra) {
   const heads = {
     연결: "첫 화면에 연결하지 못했습니다.",
     "서버 응답": "분석 서버가 첫 화면을 보내지 않았습니다.",
     "문서 없음": "첫 화면 문서가 창에 붙지 않았습니다.",
+    "확인 안 됨": "첫 화면 문서가 창에 붙지 않았습니다.",
   };
   const head = heads[probe.stage] || "첫 화면을 열지 못했습니다.";
   const bits = [`멈춘 단계: ${probe.stage}`];
@@ -198,79 +224,126 @@ function stallMessage(probe, extra) {
   return `${head} (${bits.join(", ")})`;
 }
 
+function failureTitle(message) {
+  const match = /멈춘 단계:\s*([^,)]+)/.exec(message || "");
+  if (match) return `멈춘 단계: ${match[1].trim()}`;
+  return message || "첫 화면을 열지 못했습니다.";
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function failPageHtml(text) {
+  const title = escapeHtml(failureTitle(text));
+  const body = escapeHtml(text);
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${title}</title>
+<style>html,body{margin:0;height:100%;background:#0b0d10;color:#e8edf2;font-family:sans-serif}
+main{min-height:100%;display:flex;align-items:center;justify-content:center;padding:32px;box-sizing:border-box}
+p{margin:0;max-width:720px;font-size:22px;line-height:1.5;text-align:center}</style></head>
+<body><main><p>${body}</p></main></body></html>`;
+}
+
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    sleep(ms).then(() => {
+      throw new Error("시간 초과");
+    }),
+  ]);
+}
+
+async function describeStall(window, origin, error, aborted) {
+  try {
+    if (!showingFailure && window && !window.isDestroyed()) window.webContents.stop();
+  } catch {
+    // 이미 멈춘 화면입니다.
+  }
+  const probe = await probeMainPageLimited(origin, PAGE_PROBE_MS);
+  const extra = [];
+  if (error && error.code === "LOAD_TIMEOUT") extra.push(`제한 시간 ${PAGE_LOAD_MS / 1000}초`);
+  if (aborted) extra.push(`화면 열기 취소 ${aborted}번`);
+  if (
+    error &&
+    error.code &&
+    error.code !== "LOAD_TIMEOUT" &&
+    error.code !== "LOAD_ABORTED" &&
+    error.code !== "NO_DOCUMENT"
+  ) {
+    extra.push(String(error.code));
+  }
+  return stallMessage(probe, extra.join(", "));
+}
+
 async function loadMainPage(window, origin) {
-  let attached = false;
   let aborted = 0;
-  const markAttached = () => {
-    attached = true;
-  };
+  let loadError = null;
   const onFail = (_event, code, _description, _url, isMainFrame) => {
     if (!isMainFrame || showingFailure) return;
     if (code === -3) aborted += 1;
+    else loadError = { code: String(code), message: _description };
   };
-  window.webContents.on("did-navigate", markAttached);
-  window.webContents.on("dom-ready", markAttached);
   window.webContents.on("did-fail-load", onFail);
 
-  let timeoutId = null;
-  let abortTimer = null;
-  let settled = false;
-  const timeout = new Promise((_, reject) => {
-    timeoutId = setTimeout(() => {
-      if (settled) return;
-      const error = new Error("시간 초과");
-      error.code = "LOAD_TIMEOUT";
-      reject(error);
-    }, PAGE_LOAD_MS);
+  window.loadURL(origin).catch((error) => {
+    if (showingFailure) return;
+    const code = error && error.code ? String(error.code) : "";
+    if (code === "ERR_ABORTED" || code === "-3") {
+      aborted += 1;
+      return;
+    }
+    loadError = error;
   });
-  const abortWatch = new Promise((_, reject) => {
-    abortTimer = setInterval(() => {
-      if (settled || showingFailure || attached || window.isDestroyed()) return;
+
+  const started = Date.now();
+  try {
+    while (Date.now() - started < PAGE_LOAD_MS) {
+      if (showingFailure || window.isDestroyed()) return;
+      if (pageAttached(window)) return;
+      if (loadError) {
+        const error = new Error(loadError.message || "첫 화면을 열지 못했습니다.");
+        error.code = loadError.code || "LOAD_FAILED";
+        throw error;
+      }
       if (aborted >= 2 && !window.webContents.isLoadingMainFrame()) {
         const error = new Error("화면 열기가 취소되었습니다.");
         error.code = "LOAD_ABORTED";
-        reject(error);
+        throw error;
       }
-    }, 200);
-  });
-
-  try {
-    await Promise.race([window.loadURL(origin), timeout, abortWatch]);
-    if (!attached && !pageAttached(window)) {
-      const error = new Error("문서 없음");
-      error.code = "NO_DOCUMENT";
-      throw error;
+      await sleep(100);
     }
+    if (pageAttached(window)) return;
+    const error = new Error("문서 없음");
+    error.code = "LOAD_TIMEOUT";
+    throw error;
   } catch (error) {
-    try {
-      if (!window.isDestroyed()) window.webContents.stop();
-    } catch {
-      // 이미 멈춘 화면입니다.
-    }
-    const probe = await probeMainPage(origin, PAGE_PROBE_MS);
-    const extra = [];
-    if (error && error.code === "LOAD_TIMEOUT") extra.push(`제한 시간 ${PAGE_LOAD_MS / 1000}초`);
-    if (aborted) extra.push(`화면 열기 취소 ${aborted}번`);
-    if (
-      error &&
-      error.code &&
-      error.code !== "LOAD_TIMEOUT" &&
-      error.code !== "LOAD_ABORTED" &&
-      error.code !== "NO_DOCUMENT"
-    ) {
-      extra.push(String(error.code));
-    }
-    throw new Error(stallMessage(probe, extra.join(", ")));
+    const message = await describeStall(window, origin, error, aborted);
+    throw new Error(message);
   } finally {
-    settled = true;
-    if (timeoutId) clearTimeout(timeoutId);
-    if (abortTimer) clearInterval(abortTimer);
     if (!window.isDestroyed()) {
-      window.webContents.removeListener("did-navigate", markAttached);
-      window.webContents.removeListener("dom-ready", markAttached);
       window.webContents.removeListener("did-fail-load", onFail);
     }
   }
+}
+
+function watchMainPage(window, origin, loading) {
+  // 열기 함수가 성공으로 끝나도, 8초 뒤 문서가 없으면 실패 화면을 붙입니다.
+  setTimeout(async () => {
+    if (showingFailure || !window || window.isDestroyed() || pageAttached(window)) return;
+    const message = await describeStall(
+      window,
+      origin,
+      { code: "LOAD_TIMEOUT" },
+      0,
+    );
+    if (showingFailure || window.isDestroyed() || pageAttached(window)) return;
+    await showFailure(window, message);
+    if (loading && !loading.isDestroyed()) loading.close();
+  }, PAGE_LOAD_MS);
 }
 
 function rendererGoneText(details) {
@@ -292,12 +365,19 @@ function openWindow(options) {
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
     ...options,
   });
+  window.webContents.on("page-title-updated", (event) => {
+    if (!showingFailure) return;
+    event.preventDefault();
+    if (failureTitleText) window.setTitle(failureTitleText);
+  });
   window.webContents.on("render-process-gone", (_event, details) => {
     showFailure(window, rendererGoneText(details));
   });
   window.webContents.on("did-fail-load", (_event, code, description, _url, isMainFrame) => {
     // 화면을 바꾸는 중의 취소는 실패로 보지 않습니다.
     if (!isMainFrame || code === -3 || showingFailure) return;
+    // 첫 화면이 붙기 전의 실패는 멈춘 단계를 붙여 따로 보여 줍니다.
+    if (!pageAttached(window)) return;
     showFailure(window, `첫 화면을 열지 못했습니다. (${description || code})`);
   });
   return window;
@@ -308,16 +388,25 @@ async function showFailure(window, message) {
   showingFailure = true;
   stopBackend();
   const text = message || "첫 화면을 열지 못했습니다.";
+  const title = failureTitle(text);
+  failureTitleText = title;
   if (!window || window.isDestroyed()) {
-    dialog.showErrorBox("ScoreForge AI", text);
+    dialog.showErrorBox(title, text);
     return;
   }
-  window.setTitle("ScoreForge AI");
+  window.setTitle(title);
+  const failFile = path.join(__dirname, "fail.html");
   try {
-    await window.loadFile(path.join(__dirname, "fail.html"), { query: { reason: text } });
+    await withTimeout(window.loadFile(failFile, { query: { reason: text } }), FAIL_LOAD_MS);
   } catch {
-    dialog.showErrorBox("ScoreForge AI", text);
+    try {
+      const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(failPageHtml(text))}`;
+      await withTimeout(window.loadURL(dataUrl), FAIL_LOAD_MS);
+    } catch {
+      dialog.showErrorBox(title, text);
+    }
   }
+  if (!window.isDestroyed()) window.setTitle(title);
 }
 
 async function start() {
@@ -399,10 +488,21 @@ async function start() {
   window.on("closed", () => {
     stopBackend();
   });
+  watchMainPage(window, origin, loading);
   try {
     await loadMainPage(window, origin);
   } catch (error) {
     const detail = error && error.message ? error.message : "첫 화면을 열지 못했습니다.";
+    await showFailure(window, detail);
+    if (!loading.isDestroyed()) loading.close();
+    return;
+  }
+  if (showingFailure) {
+    if (!loading.isDestroyed()) loading.close();
+    return;
+  }
+  if (!pageAttached(window)) {
+    const detail = await describeStall(window, origin, { code: "NO_DOCUMENT" }, 0);
     await showFailure(window, detail);
     if (!loading.isDestroyed()) loading.close();
     return;
